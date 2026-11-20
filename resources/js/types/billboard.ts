@@ -15,6 +15,7 @@ export interface Billboard {
     brand_id?: number | null;
     brand?: Brand | null;
     lokasi: string;
+    kabupaten?: string | null;
     latitude: number;
     longitude: number;
     ukuran: string;

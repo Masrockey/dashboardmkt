@@ -211,7 +211,6 @@ export default function LocationPreviewMap({
             if (isNaN(lat) || isNaN(lng)) return;
 
             // Jika role dealer dan merupakan channel dealer lain:
-            // JANGAN munculkan pin point nya, tetapi munculkan radius nya saja (2 km dari titik koordinat)
             if (item.is_other_dealer || (isDealerRole && item.is_other_dealer !== false)) {
                 const circle = L.circle([lat, lng], {
                     radius: 2000,
@@ -223,7 +222,7 @@ export default function LocationPreviewMap({
                 });
 
                 circle.bindTooltip(
-                    `<b>Radius Channel Terdaftar (2 km)</b>${item.jenis_pameran?.jenis_pameran
+                    `<b>Radius Channel Terdaftar (2 km)</b><br/><b>${item.dealer?.nama_dealer || 'Channel Terdaftar'}</b>${item.jenis_pameran?.jenis_pameran
                         ? `<br/><span style="font-size: 10px; color: #4b5563;">${item.jenis_pameran.jenis_pameran}</span>`
                         : ''
                     }`,
@@ -231,11 +230,10 @@ export default function LocationPreviewMap({
                 );
 
                 circle.addTo(layer);
-                return;
             }
 
             // Jika role dealer dan merupakan channel milik sendiri:
-            if (isDealerRole) {
+            if (isDealerRole && item.is_other_dealer === false) {
                 const ownCircle = L.circle([lat, lng], {
                     radius: 2000,
                     color: '#10b981',
@@ -246,7 +244,7 @@ export default function LocationPreviewMap({
                 });
 
                 ownCircle.bindTooltip(
-                    `<b>Radius Channel Anda (2 km)</b>${item.jenis_pameran?.jenis_pameran
+                    `<b>Radius Channel Anda (2 km)</b><br/><b>${item.dealer?.nama_dealer || 'Channel Anda'}</b>${item.jenis_pameran?.jenis_pameran
                         ? `<br/><span style="font-size: 10px; color: #047857;">${item.jenis_pameran.jenis_pameran}</span>`
                         : ''
                     }`,
@@ -261,7 +259,7 @@ export default function LocationPreviewMap({
                     zIndexOffset: 100,
                 });
                 ownMarker.bindTooltip(
-                    `<b>Channel Anda</b><br/><span style="font-size: 10px;">${item.jenis_pameran?.jenis_pameran || ''} &bull; ${item.kecamatan}</span>`,
+                    `<b>${item.dealer?.nama_dealer || 'Channel Anda'}</b><br/><span style="font-size: 10px;">${item.jenis_pameran?.jenis_pameran || ''} &bull; ${item.kecamatan}</span>`,
                     { direction: 'top', offset: [0, -10] },
                 );
 

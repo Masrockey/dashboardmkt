@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\PameranStatus;
 use App\Enums\UserRole;
 use App\Models\Dealer;
 use App\Models\JenisPameran;
 use App\Models\Pameran;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -83,8 +85,10 @@ test('dealer can see all channel pins on create page but other dealers channels 
         ->has('existingPamerans', 2)
         ->where('existingPamerans.0.id', $pameranB->id)
         ->where('existingPamerans.0.is_other_dealer', true)
+        ->where('existingPamerans.0.dealer.nama_dealer', $dealerB->nama_dealer)
         ->where('existingPamerans.1.id', $pameranA->id)
         ->where('existingPamerans.1.is_other_dealer', false)
+        ->where('existingPamerans.1.dealer.nama_dealer', $dealerA->nama_dealer)
     );
 });
 
@@ -398,4 +402,164 @@ test('user with pcd.channel.import permission can download template and import p
     if (file_exists($tempFile)) {
         unlink($tempFile);
     }
+});
+
+test('dealer cannot update a pameran that has been approved by spv', function () {
+    $dealer = Dealer::factory()->create();
+    $user = User::factory()->create(['role' => UserRole::Dealer, 'dealer_id' => $dealer->id]);
+    $pameran = Pameran::factory()->approved()->create([
+        'dealer_id' => $dealer->id,
+        'spv_approved_at' => now(),
+    ]);
+
+    $response = $this->actingAs($user)->put(route('pameran.update', $pameran), [
+        'dealer_id' => $dealer->id,
+        'jenis_pameran_id' => $pameran->jenis_pameran_id,
+        'mulai_tanggal_sewa' => '2026-11-01',
+        'tanggal_sewa_berakhir' => '2026-11-15',
+        'kecamatan' => 'Ampenan Baru',
+        'detail_alamat' => 'Lokasi Diperbarui',
+    ]);
+
+    $response->assertForbidden();
+});
+
+test('dealer can update a pameran that is still waiting for spv approval', function () {
+    $dealer = Dealer::factory()->create();
+    $user = User::factory()->create(['role' => UserRole::Dealer, 'dealer_id' => $dealer->id]);
+    $pameran = Pameran::factory()->create([
+        'dealer_id' => $dealer->id,
+        'status' => PameranStatus::MenungguSpv,
+        'spv_approved_at' => null,
+    ]);
+
+    $response = $this->actingAs($user)->put(route('pameran.update', $pameran), [
+        'dealer_id' => $dealer->id,
+        'jenis_pameran_id' => $pameran->jenis_pameran_id,
+        'mulai_tanggal_sewa' => '2026-11-01',
+        'tanggal_sewa_berakhir' => '2026-11-15',
+        'kecamatan' => 'Ampenan Baru',
+        'detail_alamat' => 'Lokasi Diperbarui',
+    ]);
+
+    $response->assertRedirect(route('pameran.index'));
+    $pameran->refresh();
+    expect($pameran->detail_alamat)->toBe('Lokasi Diperbarui');
+});
+
+test('dealer cannot delete a pameran that has been approved by spv', function () {
+    $dealer = Dealer::factory()->create();
+    $user = User::factory()->create(['role' => UserRole::Dealer, 'dealer_id' => $dealer->id]);
+    $pameran = Pameran::factory()->approved()->create([
+        'dealer_id' => $dealer->id,
+        'spv_approved_at' => now(),
+    ]);
+
+    $response = $this->actingAs($user)->delete(route('pameran.destroy', $pameran));
+
+    $response->assertForbidden();
+    expect(Pameran::find($pameran->id))->not->toBeNull();
+});
+
+test('dealer can delete a pameran that is still waiting for spv approval', function () {
+    $dealer = Dealer::factory()->create();
+    $user = User::factory()->create(['role' => UserRole::Dealer, 'dealer_id' => $dealer->id]);
+    $pameran = Pameran::factory()->create([
+        'dealer_id' => $dealer->id,
+        'status' => PameranStatus::MenungguSpv,
+        'spv_approved_at' => null,
+    ]);
+
+    $response = $this->actingAs($user)->delete(route('pameran.destroy', $pameran));
+
+    $response->assertRedirect(route('pameran.index'));
+    expect(Pameran::find($pameran->id))->toBeNull();
+});
+
+test('dealer can upload persetujuan file for approved channel', function () {
+    Storage::fake('public');
+
+    $dealer = Dealer::factory()->create();
+    $user = User::factory()->create(['role' => UserRole::Dealer, 'dealer_id' => $dealer->id]);
+    $pameran = Pameran::factory()->approved()->create([
+        'dealer_id' => $dealer->id,
+    ]);
+
+    $file = UploadedFile::fake()->create('surat_persetujuan.pdf', 500, 'application/pdf');
+
+    $response = $this->actingAs($user)->post(route('pameran.upload-persetujuan', $pameran), [
+        'file' => $file,
+    ]);
+
+    $response->assertSessionHasNoErrors();
+    $pameran->refresh();
+    expect($pameran->file_persetujuan)->not->toBeNull();
+    expect($pameran->file_persetujuan_nama)->toBe('surat_persetujuan.pdf');
+    Storage::disk('public')->assertExists($pameran->file_persetujuan);
+});
+
+test('upload persetujuan validates file format and max 2mb size', function () {
+    Storage::fake('public');
+
+    $dealer = Dealer::factory()->create();
+    $user = User::factory()->create(['role' => UserRole::Dealer, 'dealer_id' => $dealer->id]);
+    $pameran = Pameran::factory()->approved()->create([
+        'dealer_id' => $dealer->id,
+    ]);
+
+    // File too large (>2048 KB)
+    $largeFile = UploadedFile::fake()->create('surat.pdf', 3000, 'application/pdf');
+    $response = $this->actingAs($user)->post(route('pameran.upload-persetujuan', $pameran), [
+        'file' => $largeFile,
+    ]);
+    $response->assertSessionHasErrors('file');
+
+    // Invalid format (e.g. zip)
+    $invalidFile = UploadedFile::fake()->create('document.zip', 100, 'application/zip');
+    $response = $this->actingAs($user)->post(route('pameran.upload-persetujuan', $pameran), [
+        'file' => $invalidFile,
+    ]);
+    $response->assertSessionHasErrors('file');
+});
+
+test('cannot upload persetujuan for channel that is not approved yet', function () {
+    Storage::fake('public');
+
+    $dealer = Dealer::factory()->create();
+    $user = User::factory()->create(['role' => UserRole::Dealer, 'dealer_id' => $dealer->id]);
+    $pameran = Pameran::factory()->create([
+        'dealer_id' => $dealer->id,
+        'status' => PameranStatus::MenungguSpv,
+    ]);
+
+    $file = UploadedFile::fake()->create('surat.pdf', 500, 'application/pdf');
+    $response = $this->actingAs($user)->post(route('pameran.upload-persetujuan', $pameran), [
+        'file' => $file,
+    ]);
+
+    $response->assertForbidden();
+});
+
+test('dealer can update kondisi photo for approved channel', function () {
+    Storage::fake('public');
+
+    $dealer = Dealer::factory()->create();
+    $user = User::factory()->create(['role' => UserRole::Dealer, 'dealer_id' => $dealer->id]);
+    $pameran = Pameran::factory()->approved()->create([
+        'dealer_id' => $dealer->id,
+    ]);
+
+    $foto = UploadedFile::fake()->image('kondisi_channel.jpg');
+
+    $response = $this->actingAs($user)->post(route('pameran.update-kondisi', $pameran), [
+        'foto' => $foto,
+        'catatan_kondisi' => 'Tenda terpasang rapi, banner bersih',
+    ]);
+
+    $response->assertSessionHasNoErrors();
+    $pameran->refresh();
+    expect($pameran->foto_kondisi)->not->toBeNull();
+    expect($pameran->catatan_kondisi)->toBe('Tenda terpasang rapi, banner bersih');
+    expect($pameran->kondisi_updated_at)->not->toBeNull();
+    Storage::disk('public')->assertExists($pameran->foto_kondisi);
 });

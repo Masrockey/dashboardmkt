@@ -3,6 +3,7 @@ import {
     Building2,
     Calendar,
     CalendarDays,
+    Camera,
     Check,
     ChevronLeft,
     ChevronRight,
@@ -10,8 +11,10 @@ import {
     Download,
     ExternalLink,
     Eye,
+    FileCheck,
     FileSpreadsheet,
     FileText,
+    FileUp,
     MapPin,
     Pencil,
     Plus,
@@ -130,12 +133,31 @@ export default function PameranIndex({
     const [isApproveOpen, setIsApproveOpen] = useState(false);
     const [isRejectOpen, setIsRejectOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
+    const [isUploadPersetujuanOpen, setIsUploadPersetujuanOpen] = useState(false);
+    const [isUpdateKondisiOpen, setIsUpdateKondisiOpen] = useState(false);
+    const [kondisiPreview, setKondisiPreview] = useState<string | null>(null);
 
     const [selectedPameran, setSelectedPameran] = useState<PameranItem | null>(null);
 
     // Approve Form
     const approveForm = useForm({
         catatan_approval: '',
+    });
+
+    // Persetujuan Form
+    const persetujuanForm = useForm<{
+        file: File | null;
+    }>({
+        file: null,
+    });
+
+    // Kondisi Form
+    const kondisiForm = useForm<{
+        foto: File | null;
+        catatan_kondisi: string;
+    }>({
+        foto: null,
+        catatan_kondisi: '',
     });
 
     // Import Form
@@ -235,6 +257,9 @@ export default function PameranIndex({
     };
 
     const handleOpenEdit = (pameran: PameranItem) => {
+        if (!canEditItem(pameran)) {
+            return;
+        }
         setSelectedPameran(pameran);
         const formatForInput = (dateStr: string) => {
             if (!dateStr) return '';
@@ -339,6 +364,53 @@ export default function PameranIndex({
                 setIsRejectOpen(false);
                 rejectForm.reset();
                 setSelectedPameran(null);
+            },
+        });
+    };
+
+    // Upload Persetujuan handlers
+    const handleOpenUploadPersetujuan = (pameran: PameranItem) => {
+        setSelectedPameran(pameran);
+        persetujuanForm.reset();
+        persetujuanForm.clearErrors();
+        setIsUploadPersetujuanOpen(true);
+    };
+
+    const handleUploadPersetujuanSubmit = (e: FormEvent) => {
+        e.preventDefault();
+        if (!selectedPameran || !persetujuanForm.data.file) return;
+
+        persetujuanForm.post(`/pameran/${selectedPameran.id}/upload-persetujuan`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsUploadPersetujuanOpen(false);
+                persetujuanForm.reset();
+            },
+        });
+    };
+
+    // Update Kondisi handlers
+    const handleOpenUpdateKondisi = (pameran: PameranItem) => {
+        setSelectedPameran(pameran);
+        kondisiForm.setData({
+            foto: null,
+            catatan_kondisi: pameran.catatan_kondisi || '',
+        });
+        kondisiForm.clearErrors();
+        setKondisiPreview(null);
+        setIsUpdateKondisiOpen(true);
+    };
+
+    const handleUpdateKondisiSubmit = (e: FormEvent) => {
+        e.preventDefault();
+        if (!selectedPameran || !kondisiForm.data.foto) return;
+
+        kondisiForm.post(`/pameran/${selectedPameran.id}/update-kondisi`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsUpdateKondisiOpen(false);
+                kondisiForm.reset();
+                setKondisiPreview(null);
             },
         });
     };
@@ -493,6 +565,26 @@ export default function PameranIndex({
         currentUser.roles?.includes('superadmin') ||
         currentUser.permissions?.includes('pcd.channel.import') ||
         currentUser.permissions?.includes('*');
+
+    const isDealer =
+        currentUser.role === 'dealer' ||
+        (currentUser.roles?.includes('dealer') &&
+            !currentUser.roles?.includes('superadmin') &&
+            !currentUser.roles?.includes('spv'));
+
+    const canEditItem = (item: PameranItem) => {
+        if (isDealer && (item.status === 'disetujui' || !!item.spv_approved_at)) {
+            return false;
+        }
+        return true;
+    };
+
+    const canDeleteItem = (item: PameranItem) => {
+        if (isDealer && (item.status === 'disetujui' || !!item.spv_approved_at)) {
+            return false;
+        }
+        return true;
+    };
 
     const handleOpenImport = () => {
         importForm.reset();
@@ -752,7 +844,7 @@ export default function PameranIndex({
                                 <TableHead>Kecamatan</TableHead>
                                 <TableHead>Detail Alamat & Peta</TableHead>
                                 <TableHead className="whitespace-nowrap">Tanggal Dibuat</TableHead>
-                                <TableHead className="w-20 text-right">Aksi</TableHead>
+                                <TableHead className="whitespace-nowrap text-right">Aksi</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -983,8 +1075,43 @@ export default function PameranIndex({
                                                     )}
                                                 </div>
                                             </TableCell>
-                                            <TableCell className="text-right">
-                                                <div className="flex items-center justify-end gap-1">
+                                            <TableCell className="text-right whitespace-nowrap">
+                                                <div className="flex items-center justify-end gap-1.5">
+                                                    {/* Tombol Upload Persetujuan & Update Kondisi (Khusus status disetujui) */}
+                                                    {item.status === 'disetujui' && (
+                                                        <>
+                                                            <Button
+                                                                variant="outline"
+                                                                size="sm"
+                                                                onClick={() => handleOpenUploadPersetujuan(item)}
+                                                                className={`h-8 gap-1.5 text-xs font-medium shrink-0 ${
+                                                                    item.file_persetujuan
+                                                                        ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-950/40'
+                                                                        : 'border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-950/40'
+                                                                }`}
+                                                                title={item.file_persetujuan ? `File Persetujuan: ${item.file_persetujuan_nama || 'Sudah diunggah'}` : 'Upload File Persetujuan (Maks. 2MB, PDF/PPT/Excel)'}
+                                                            >
+                                                                <FileUp className="size-3.5" />
+                                                                <span>Upload Persetujuan</span>
+                                                            </Button>
+
+                                                            <Button
+                                                                variant="outline"
+                                                                size="sm"
+                                                                onClick={() => handleOpenUpdateKondisi(item)}
+                                                                className={`h-8 gap-1.5 text-xs font-medium shrink-0 ${
+                                                                    item.foto_kondisi
+                                                                        ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-950/40'
+                                                                        : 'border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-950/40'
+                                                                }`}
+                                                                title={item.foto_kondisi ? 'Update Foto Kondisi (Foto terkini sudah ada)' : 'Update Foto Kondisi Terupdate'}
+                                                            >
+                                                                <Camera className="size-3.5" />
+                                                                <span>Update Kondisi</span>
+                                                            </Button>
+                                                        </>
+                                                    )}
+
                                                     {/* Detail Button */}
                                                     <Button
                                                         variant="ghost"
@@ -998,28 +1125,32 @@ export default function PameranIndex({
                                                     </Button>
 
                                                     {/* Edit Button */}
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        onClick={() => handleOpenEdit(item)}
-                                                        className="size-8 text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
-                                                        title="Edit Channel"
-                                                    >
-                                                        <Pencil className="size-4" />
-                                                        <span className="sr-only">Edit</span>
-                                                    </Button>
+                                                    {canEditItem(item) && (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            onClick={() => handleOpenEdit(item)}
+                                                            className="size-8 text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+                                                            title="Edit Channel"
+                                                        >
+                                                            <Pencil className="size-4" />
+                                                            <span className="sr-only">Edit</span>
+                                                        </Button>
+                                                    )}
 
                                                     {/* Delete Button */}
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        onClick={() => handleOpenDelete(item)}
-                                                        className="size-8 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
-                                                        title="Hapus Channel"
-                                                    >
-                                                        <Trash2 className="size-4" />
-                                                        <span className="sr-only">Hapus</span>
-                                                    </Button>
+                                                    {canDeleteItem(item) && (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            onClick={() => handleOpenDelete(item)}
+                                                            className="size-8 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
+                                                            title="Hapus Channel"
+                                                        >
+                                                            <Trash2 className="size-4" />
+                                                            <span className="sr-only">Hapus</span>
+                                                        </Button>
+                                                    )}
                                                 </div>
                                             </TableCell>
                                         </TableRow>
@@ -1537,6 +1668,172 @@ export default function PameranIndex({
                                     </div>
                                 )}
                             </div>
+
+                            {/* Dokumen Persetujuan & Foto Kondisi Terupdate (Khusus status disetujui) */}
+                            {selectedPameran.status === 'disetujui' && (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                                    {/* Dokumen Persetujuan */}
+                                    <div className="rounded-xl border border-neutral-200 bg-white p-3.5 text-xs space-y-2.5 dark:border-neutral-800 dark:bg-neutral-900">
+                                        <div className="flex items-center justify-between border-b pb-1.5 dark:border-neutral-800">
+                                            <span className="font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5">
+                                                <FileCheck className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                                Dokumen Persetujuan
+                                            </span>
+                                            {selectedPameran.file_persetujuan ? (
+                                                <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                                    Sudah Diunggah
+                                                </Badge>
+                                            ) : (
+                                                <Badge variant="outline" className="text-amber-600 border-amber-300 dark:text-amber-400">
+                                                    Belum Diunggah
+                                                </Badge>
+                                            )}
+                                        </div>
+
+                                        {selectedPameran.file_persetujuan_url ? (
+                                            <div className="space-y-2">
+                                                <div className="flex items-center gap-2 p-2 rounded-lg bg-neutral-50 dark:bg-neutral-800/60 border text-xs">
+                                                    <FileText className="size-5 text-blue-600 shrink-0" />
+                                                    <span className="truncate font-medium flex-1 text-neutral-800 dark:text-neutral-200" title={selectedPameran.file_persetujuan_nama || 'File Persetujuan'}>
+                                                        {selectedPameran.file_persetujuan_nama || 'Dokumen Persetujuan'}
+                                                    </span>
+                                                    <a
+                                                        href={selectedPameran.file_persetujuan_url}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        download
+                                                        className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline dark:text-blue-400 shrink-0"
+                                                    >
+                                                        <Download className="size-3.5" />
+                                                        Unduh
+                                                    </a>
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="w-full text-xs gap-1.5"
+                                                    onClick={() => {
+                                                        setIsDetailOpen(false);
+                                                        handleOpenUploadPersetujuan(selectedPameran);
+                                                    }}
+                                                >
+                                                    <FileUp className="size-3.5" />
+                                                    Ganti File Persetujuan
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-2">
+                                                <p className="text-neutral-500 italic">
+                                                    Belum ada file surat/dokumen persetujuan yang diunggah.
+                                                </p>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="w-full text-xs gap-1.5 border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-700 dark:text-blue-300"
+                                                    onClick={() => {
+                                                        setIsDetailOpen(false);
+                                                        handleOpenUploadPersetujuan(selectedPameran);
+                                                    }}
+                                                >
+                                                    <FileUp className="size-3.5" />
+                                                    Upload File Persetujuan
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Foto Kondisi Terupdate */}
+                                    <div className="rounded-xl border border-neutral-200 bg-white p-3.5 text-xs space-y-2.5 dark:border-neutral-800 dark:bg-neutral-900">
+                                        <div className="flex items-center justify-between border-b pb-1.5 dark:border-neutral-800">
+                                            <span className="font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5">
+                                                <Camera className="size-4 text-blue-600 dark:text-blue-400" />
+                                                Foto Kondisi Terupdate
+                                            </span>
+                                            {selectedPameran.foto_kondisi ? (
+                                                <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                                    Tersedia
+                                                </Badge>
+                                            ) : (
+                                                <Badge variant="outline" className="text-neutral-500">
+                                                    Belum Ada
+                                                </Badge>
+                                            )}
+                                        </div>
+
+                                        {selectedPameran.foto_kondisi_url ? (
+                                            <div className="space-y-2">
+                                                <a
+                                                    href={selectedPameran.foto_kondisi_url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="block group relative overflow-hidden rounded-lg border aspect-video bg-neutral-100 dark:bg-neutral-800"
+                                                >
+                                                    <img
+                                                        src={selectedPameran.foto_kondisi_url}
+                                                        alt="Foto Kondisi Channel"
+                                                        className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                                                    />
+                                                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs gap-1">
+                                                        <Eye className="size-4" />
+                                                        Lihat Foto Penuh
+                                                    </div>
+                                                </a>
+
+                                                {selectedPameran.kondisi_updated_at && (
+                                                    <div className="flex justify-between items-center text-[11px] text-neutral-500">
+                                                        <span>Terakhir Diperbarui:</span>
+                                                        <span className="font-medium text-neutral-700 dark:text-neutral-300">
+                                                            {formatDate(selectedPameran.kondisi_updated_at)}
+                                                        </span>
+                                                    </div>
+                                                )}
+
+                                                {selectedPameran.catatan_kondisi && (
+                                                    <div className="text-[11px] p-2 rounded bg-neutral-50 dark:bg-neutral-800 border text-neutral-700 dark:text-neutral-300 whitespace-pre-line">
+                                                        <span className="font-medium block text-neutral-500 mb-0.5">Catatan:</span>
+                                                        {selectedPameran.catatan_kondisi}
+                                                    </div>
+                                                )}
+
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="w-full text-xs gap-1.5"
+                                                    onClick={() => {
+                                                        setIsDetailOpen(false);
+                                                        handleOpenUpdateKondisi(selectedPameran);
+                                                    }}
+                                                >
+                                                    <Camera className="size-3.5" />
+                                                    Update Foto Kondisi
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-2">
+                                                <p className="text-neutral-500 italic">
+                                                    Belum ada foto kondisi terupdate yang diunggah.
+                                                </p>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="w-full text-xs gap-1.5 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300"
+                                                    onClick={() => {
+                                                        setIsDetailOpen(false);
+                                                        handleOpenUpdateKondisi(selectedPameran);
+                                                    }}
+                                                >
+                                                    <Camera className="size-3.5" />
+                                                    Unggah Foto Kondisi
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -1546,6 +1843,37 @@ export default function PameranIndex({
                                 Tutup
                             </Button>
                         </DialogClose>
+
+                        {selectedPameran && selectedPameran.status === 'disetujui' && (
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                        setIsDetailOpen(false);
+                                        handleOpenUploadPersetujuan(selectedPameran);
+                                    }}
+                                    className="gap-1.5 border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-700 dark:text-blue-300"
+                                >
+                                    <FileUp className="size-3.5" />
+                                    Upload Persetujuan
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                        setIsDetailOpen(false);
+                                        handleOpenUpdateKondisi(selectedPameran);
+                                    }}
+                                    className="gap-1.5 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300"
+                                >
+                                    <Camera className="size-3.5" />
+                                    Update Kondisi
+                                </Button>
+                            </div>
+                        )}
 
                         {selectedPameran && canApproveSpv && (selectedPameran.status === 'menunggu_spv' || selectedPameran.status === 'menunggu_kabag') && (
                             <div className="flex items-center gap-2">
@@ -1863,6 +2191,254 @@ export default function PameranIndex({
                             <Button type="submit" disabled={!importForm.data.file || importForm.processing}>
                                 {importForm.processing && <Spinner className="mr-2 size-4" />}
                                 Unggah & Import
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Dialog Upload File Persetujuan */}
+            <Dialog open={isUploadPersetujuanOpen} onOpenChange={setIsUploadPersetujuanOpen}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <FileUp className="size-5 text-blue-600 dark:text-blue-400" />
+                            Upload File Persetujuan
+                        </DialogTitle>
+                        <DialogDescription>
+                            Unggah dokumen surat/file persetujuan channel (Maksimal 2MB, format file: PDF, PPT, PPTX, XLS, XLSX).
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {selectedPameran && (
+                        <div className="rounded-lg border bg-neutral-50/80 dark:bg-neutral-900/50 p-3 text-xs space-y-1">
+                            <div className="flex justify-between">
+                                <span className="text-neutral-500">Dealer:</span>
+                                <span className="font-semibold text-neutral-800 dark:text-neutral-200">
+                                    {selectedPameran.dealer?.nama_dealer} ({selectedPameran.dealer?.kode_dealer})
+                                </span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-neutral-500">Jenis Channel:</span>
+                                <span className="font-medium text-neutral-800 dark:text-neutral-200">
+                                    {selectedPameran.jenis_pameran?.jenis_pameran}
+                                </span>
+                            </div>
+                            {selectedPameran.kode_pameran_md && (
+                                <div className="flex justify-between">
+                                    <span className="text-neutral-500">Kode MD:</span>
+                                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                                        {selectedPameran.kode_pameran_md}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {selectedPameran?.file_persetujuan_url && (
+                        <div className="flex items-center justify-between p-3 rounded-lg border border-emerald-200 bg-emerald-50/60 dark:border-emerald-900/50 dark:bg-emerald-950/30 text-xs">
+                            <div className="flex items-center gap-2 min-w-0 pr-2">
+                                <FileCheck className="size-4 text-emerald-600 shrink-0" />
+                                <div className="truncate">
+                                    <p className="font-medium text-emerald-950 dark:text-emerald-200 truncate">
+                                        {selectedPameran.file_persetujuan_nama || 'File Persetujuan Aktif'}
+                                    </p>
+                                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                                        File sudah ada. Unggah file baru di bawah jika ingin menggantinya.
+                                    </p>
+                                </div>
+                            </div>
+                            <a
+                                href={selectedPameran.file_persetujuan_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                download
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline dark:text-emerald-300 shrink-0"
+                            >
+                                <Download className="size-3.5" />
+                                Unduh
+                            </a>
+                        </div>
+                    )}
+
+                    <form onSubmit={handleUploadPersetujuanSubmit} className="space-y-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="file_persetujuan">Pilih Dokumen Persetujuan</Label>
+                            <div className="relative flex min-h-32 flex-col items-center justify-center rounded-lg border-2 border-dashed border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 p-4 text-center hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors cursor-pointer">
+                                <input
+                                    id="file_persetujuan"
+                                    type="file"
+                                    accept=".pdf,.ppt,.pptx,.xls,.xlsx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0] || null;
+                                        persetujuanForm.setData('file', file);
+                                    }}
+                                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                                    disabled={persetujuanForm.processing}
+                                />
+                                <div className="flex flex-col items-center gap-2 pointer-events-none">
+                                    <Upload className="size-8 text-neutral-400" />
+                                    {persetujuanForm.data.file ? (
+                                        <div className="space-y-0.5">
+                                            <span className="font-semibold text-emerald-600 dark:text-emerald-400 text-sm">
+                                                {persetujuanForm.data.file.name}
+                                            </span>
+                                            <p className="text-[11px] text-neutral-500">
+                                                {(persetujuanForm.data.file.size / 1024 / 1024).toFixed(2)} MB
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <div className="text-xs text-neutral-500 dark:text-neutral-400">
+                                            <span className="font-medium text-neutral-900 dark:text-neutral-100">Klik di sini</span> atau seret file dokumen
+                                            <p className="text-[11px] mt-1 text-neutral-400">Maks. 2MB (PDF, PPT, PPTX, XLS, XLSX)</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            <InputError message={persetujuanForm.errors.file} />
+                        </div>
+
+                        <DialogFooter className="mt-4">
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline" disabled={persetujuanForm.processing}>
+                                    Batal
+                                </Button>
+                            </DialogClose>
+                            <Button type="submit" disabled={!persetujuanForm.data.file || persetujuanForm.processing}>
+                                {persetujuanForm.processing && <Spinner className="mr-2 size-4" />}
+                                Unggah File Persetujuan
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Dialog Update Kondisi Channel */}
+            <Dialog open={isUpdateKondisiOpen} onOpenChange={setIsUpdateKondisiOpen}>
+                <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col p-0 overflow-hidden">
+                    <DialogHeader className="px-6 pt-6 pb-4 border-b">
+                        <DialogTitle className="flex items-center gap-2">
+                            <Camera className="size-5 text-amber-600 dark:text-amber-400" />
+                            Update Kondisi Channel
+                        </DialogTitle>
+                        <DialogDescription>
+                            Unggah foto kondisi terkini titik channel pameran (Maks. 5MB, JPG/PNG/WEBP).
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleUpdateKondisiSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+                        {selectedPameran && (
+                            <div className="rounded-lg border bg-neutral-50/80 dark:bg-neutral-900/50 p-3 text-xs space-y-1">
+                                <div className="flex justify-between">
+                                    <span className="text-neutral-500">Dealer:</span>
+                                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">
+                                        {selectedPameran.dealer?.nama_dealer}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-neutral-500">Jenis Channel:</span>
+                                    <span className="font-medium text-neutral-800 dark:text-neutral-200">
+                                        {selectedPameran.jenis_pameran?.jenis_pameran}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-neutral-500">Lokasi:</span>
+                                    <span className="text-neutral-700 dark:text-neutral-300">
+                                        {selectedPameran.kecamatan}{selectedPameran.kabupaten ? `, ${selectedPameran.kabupaten}` : ''}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+
+                        {selectedPameran?.foto_kondisi_url && !kondisiPreview && (
+                            <div className="space-y-1.5">
+                                <Label className="text-xs text-neutral-500">Foto Kondisi Sebelumnya:</Label>
+                                <div className="relative rounded-lg overflow-hidden border aspect-video bg-neutral-100 dark:bg-neutral-800">
+                                    <img
+                                        src={selectedPameran.foto_kondisi_url}
+                                        alt="Foto Kondisi Sebelumnya"
+                                        className="w-full h-full object-cover"
+                                    />
+                                    <div className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[11px] px-3 py-1.5 flex justify-between items-center">
+                                        <span>Diperbarui: {formatDate(selectedPameran.kondisi_updated_at || '')}</span>
+                                        <a
+                                            href={selectedPameran.foto_kondisi_url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="underline hover:text-neutral-200"
+                                        >
+                                            Lihat Penuh
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="space-y-2">
+                            <Label htmlFor="foto_kondisi">Unggah Foto Kondisi Baru</Label>
+                            <div className="relative flex min-h-36 flex-col items-center justify-center rounded-lg border-2 border-dashed border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 p-4 text-center hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors cursor-pointer">
+                                <input
+                                    id="foto_kondisi"
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/jpg,image/webp"
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0] || null;
+                                        kondisiForm.setData('foto', file);
+                                        if (file) {
+                                            setKondisiPreview(URL.createObjectURL(file));
+                                        } else {
+                                            setKondisiPreview(null);
+                                        }
+                                    }}
+                                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                                    disabled={kondisiForm.processing}
+                                />
+                                {kondisiPreview ? (
+                                    <div className="space-y-2 pointer-events-none">
+                                        <img
+                                            src={kondisiPreview}
+                                            alt="Preview Foto Baru"
+                                            className="max-h-40 rounded-md object-contain mx-auto border"
+                                        />
+                                        <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                                            Foto baru terpilih. Klik atau seret untuk mengganti.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="flex flex-col items-center gap-2 pointer-events-none">
+                                        <Camera className="size-8 text-neutral-400" />
+                                        <div className="text-xs text-neutral-500 dark:text-neutral-400">
+                                            <span className="font-medium text-neutral-900 dark:text-neutral-100">Klik di sini</span> untuk memilih foto kondisi
+                                            <p className="text-[11px] mt-1 text-neutral-400">Maks. 5MB (JPG, JPEG, PNG, WEBP)</p>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                            <InputError message={kondisiForm.errors.foto} />
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="catatan_kondisi">Catatan Kondisi (Opsional)</Label>
+                            <Textarea
+                                id="catatan_kondisi"
+                                placeholder="Contoh: Kondisi tenda bersih, banner terpasang rapi, display unit motor aman..."
+                                value={kondisiForm.data.catatan_kondisi}
+                                onChange={(e) => kondisiForm.setData('catatan_kondisi', e.target.value)}
+                                rows={3}
+                                disabled={kondisiForm.processing}
+                            />
+                            <InputError message={kondisiForm.errors.catatan_kondisi} />
+                        </div>
+
+                        <DialogFooter className="pt-2">
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline" disabled={kondisiForm.processing}>
+                                    Batal
+                                </Button>
+                            </DialogClose>
+                            <Button type="submit" disabled={!kondisiForm.data.foto || kondisiForm.processing}>
+                                {kondisiForm.processing && <Spinner className="mr-2 size-4" />}
+                                Simpan Foto Kondisi
                             </Button>
                         </DialogFooter>
                     </form>

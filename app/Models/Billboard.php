@@ -36,6 +36,7 @@ class Billboard extends Model
     protected $fillable = [
         'brand_id',
         'lokasi',
+        'kabupaten',
         'latitude',
         'longitude',
         'ukuran',

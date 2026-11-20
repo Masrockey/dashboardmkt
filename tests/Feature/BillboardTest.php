@@ -44,6 +44,7 @@ test('superadmin can view the billboards page', function () {
         ->has('billboards.data', 1)
         ->has('brands')
         ->has('defaultBrandId')
+        ->has('kabupatenList')
         ->has('stats')
         ->has('lampStatuses')
         ->has('physicalStatuses')
@@ -240,4 +241,29 @@ test('user without delete permission cannot delete billboard', function () {
 
     $response->assertForbidden();
     $this->assertDatabaseHas('billboards', ['id' => $billboard->id]);
+});
+
+test('superadmin can filter billboards by kabupaten', function () {
+    $superadmin = User::factory()->create([
+        'roles' => ['superadmin'],
+        'role' => 'superadmin',
+    ]);
+
+    Billboard::factory()->create([
+        'lokasi' => 'Jl. Sriwijaya Mataram',
+        'kabupaten' => 'KOTA MATARAM',
+    ]);
+    Billboard::factory()->create([
+        'lokasi' => 'Jl. Bypass Praya',
+        'kabupaten' => 'KAB. LOMBOK TENGAH',
+    ]);
+
+    $response = $this->actingAs($superadmin)->get(route('billboards.index', ['kabupaten' => 'KOTA MATARAM']));
+
+    $response->assertOk();
+    $response->assertInertia(fn ($page) => $page
+        ->component('billboards/index')
+        ->has('billboards.data', 1)
+        ->where('billboards.data.0.kabupaten', 'KOTA MATARAM')
+    );
 });

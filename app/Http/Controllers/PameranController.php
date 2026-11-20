@@ -143,19 +143,7 @@ class PameranController extends Controller
 
         if ($user->isDealerOnly()) {
             $mapPamerans = $mapPamerans->map(function (Pameran $pameran) use ($user) {
-                if ($pameran->dealer_id !== $user->dealer_id) {
-                    $masked = new Pameran;
-                    $masked->id = $pameran->id;
-                    $masked->latitude = $pameran->latitude;
-                    $masked->longitude = $pameran->longitude;
-                    $masked->jenis_pameran_id = $pameran->jenis_pameran_id;
-                    $masked->setRelation('jenisPameran', $pameran->jenisPameran);
-                    $masked->setAttribute('is_other_dealer', true);
-
-                    return $masked;
-                }
-
-                $pameran->setAttribute('is_other_dealer', false);
+                $pameran->setAttribute('is_other_dealer', $pameran->dealer_id !== $user->dealer_id);
 
                 return $pameran;
             });
@@ -215,19 +203,7 @@ class PameranController extends Controller
 
         if ($user->isDealerOnly()) {
             $existingPamerans = $existingPamerans->map(function (Pameran $pameran) use ($user) {
-                if ($pameran->dealer_id !== $user->dealer_id) {
-                    $masked = new Pameran;
-                    $masked->id = $pameran->id;
-                    $masked->latitude = $pameran->latitude;
-                    $masked->longitude = $pameran->longitude;
-                    $masked->jenis_pameran_id = $pameran->jenis_pameran_id;
-                    $masked->setRelation('jenisPameran', $pameran->jenisPameran);
-                    $masked->setAttribute('is_other_dealer', true);
-
-                    return $masked;
-                }
-
-                $pameran->setAttribute('is_other_dealer', false);
+                $pameran->setAttribute('is_other_dealer', $pameran->dealer_id !== $user->dealer_id);
 
                 return $pameran;
             });
@@ -289,6 +265,10 @@ class PameranController extends Controller
         $user = $request->user();
 
         if ($user->cannot('update', $pameran)) {
+            if ($user->isDealerOnly() && ($pameran->status === PameranStatus::Disetujui || $pameran->spv_approved_at !== null)) {
+                abort(403, 'Channel yang sudah disetujui oleh SPV tidak dapat diubah oleh dealer.');
+            }
+
             abort(403, 'Anda tidak memiliki akses untuk mengubah channel dealer lain.');
         }
 
@@ -317,8 +297,15 @@ class PameranController extends Controller
         $user = $request->user();
 
         if ($user->cannot('delete', $pameran)) {
+            if ($user->isDealerOnly() && ($pameran->status === PameranStatus::Disetujui || $pameran->spv_approved_at !== null)) {
+                abort(403, 'Channel yang sudah disetujui tidak dapat dihapus oleh dealer.');
+            }
+
             abort(403, 'Anda tidak memiliki akses untuk menghapus channel dealer lain.');
         }
+
+        Pameran::deleteStoredFile($pameran->file_persetujuan);
+        Pameran::deleteStoredFile($pameran->foto_kondisi);
 
         $pameran->delete();
 
@@ -485,5 +472,83 @@ class PameranController extends Controller
         }
 
         return to_route('pameran.index');
+    }
+
+    /**
+     * Upload approval document file for channel (max 2MB, PDF/PPT/Excel).
+     */
+    public function uploadPersetujuan(Request $request, Pameran $pameran): RedirectResponse
+    {
+        $user = $request->user();
+
+        if ($user->cannot('uploadPersetujuan', $pameran)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengunggah file persetujuan channel ini.');
+        }
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:pdf,ppt,pptx,xls,xlsx', 'max:2048'],
+        ], [
+            'file.required' => 'File persetujuan wajib diunggah.',
+            'file.mimes' => 'Format file persetujuan harus berupa PDF, PPT, PPTX, XLS, atau XLSX.',
+            'file.max' => 'Ukuran file persetujuan maksimal 2MB.',
+        ]);
+
+        $file = $request->file('file');
+        $originalName = $file->getClientOriginalName();
+
+        Pameran::deleteStoredFile($pameran->file_persetujuan);
+
+        $storedPath = $file->store('pameran/persetujuan', 'public');
+
+        $pameran->update([
+            'file_persetujuan' => $storedPath,
+            'file_persetujuan_nama' => $originalName,
+        ]);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'File persetujuan channel berhasil diunggah.',
+        ]);
+
+        return back();
+    }
+
+    /**
+     * Update condition photo of channel.
+     */
+    public function updateKondisi(Request $request, Pameran $pameran): RedirectResponse
+    {
+        $user = $request->user();
+
+        if ($user->cannot('updateKondisi', $pameran)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengupdate foto kondisi channel ini.');
+        }
+
+        $validated = $request->validate([
+            'foto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'catatan_kondisi' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'foto.required' => 'Foto kondisi channel wajib diunggah.',
+            'foto.image' => 'File harus berupa gambar.',
+            'foto.mimes' => 'Format foto harus berupa JPG, JPEG, PNG, atau WEBP.',
+            'foto.max' => 'Ukuran foto maksimal 5MB.',
+        ]);
+
+        Pameran::deleteStoredFile($pameran->foto_kondisi);
+
+        $storedPath = $request->file('foto')->store('pameran/kondisi', 'public');
+
+        $pameran->update([
+            'foto_kondisi' => $storedPath,
+            'catatan_kondisi' => $validated['catatan_kondisi'] ?? null,
+            'kondisi_updated_at' => now(),
+        ]);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'Foto kondisi channel berhasil diperbarui.',
+        ]);
+
+        return back();
     }
 }

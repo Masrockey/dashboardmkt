@@ -29,6 +29,13 @@ export interface PameranItem {
     kabag_approver?: { id: number; name: string } | null;
     catatan_penolakan?: string | null;
     catatan_approval?: string | null;
+    file_persetujuan?: string | null;
+    file_persetujuan_nama?: string | null;
+    file_persetujuan_url?: string | null;
+    foto_kondisi?: string | null;
+    foto_kondisi_url?: string | null;
+    catatan_kondisi?: string | null;
+    kondisi_updated_at?: string | null;
     created_at: string;
     updated_at: string;
     is_other_dealer?: boolean;

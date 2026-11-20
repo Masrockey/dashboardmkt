@@ -4,9 +4,11 @@ namespace App\Models;
 
 use App\Enums\PameranStatus;
 use Database\Factories\PameranFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 class Pameran extends Model
 {
@@ -38,6 +40,21 @@ class Pameran extends Model
         'kabag_approved_at',
         'catatan_penolakan',
         'catatan_approval',
+        'file_persetujuan',
+        'file_persetujuan_nama',
+        'foto_kondisi',
+        'catatan_kondisi',
+        'kondisi_updated_at',
+    ];
+
+    /**
+     * The accessors to append to the model's array form.
+     *
+     * @var list<string>
+     */
+    protected $appends = [
+        'file_persetujuan_url',
+        'foto_kondisi_url',
     ];
 
     /**
@@ -145,7 +162,34 @@ class Pameran extends Model
             'status' => PameranStatus::class,
             'spv_approved_at' => 'datetime',
             'kabag_approved_at' => 'datetime',
+            'kondisi_updated_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Get the public URL for file persetujuan.
+     */
+    protected function filePersetujuanUrl(): Attribute
+    {
+        return Attribute::get(fn () => $this->file_persetujuan ? Storage::disk('public')->url($this->file_persetujuan) : null);
+    }
+
+    /**
+     * Get the public URL for foto kondisi.
+     */
+    protected function fotoKondisiUrl(): Attribute
+    {
+        return Attribute::get(fn () => $this->foto_kondisi ? Storage::disk('public')->url($this->foto_kondisi) : null);
+    }
+
+    /**
+     * Delete stored file on public disk if exists.
+     */
+    public static function deleteStoredFile(?string $path): void
+    {
+        if ($path && Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
     }
 
     /**

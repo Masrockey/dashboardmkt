@@ -122,6 +122,8 @@ export default function DashboardMap({
     const [selectedRentalFilter, setSelectedRentalFilter] = useState('all'); // all | berlangsung | akan_datang | selesai
     const [selectedDealerFilter, setSelectedDealerFilter] = useState<string[]>([]);
     const [selectedJenisFilter, setSelectedJenisFilter] = useState('all');
+    const [selectedKabupatenFilter, setSelectedKabupatenFilter] = useState<string[]>([]);
+    const [selectedKecamatanFilter, setSelectedKecamatanFilter] = useState<string[]>([]);
     const [selectedPameran, setSelectedPameran] = useState<PameranItem | null>(null);
 
     // Options dealer unik dari pameran
@@ -139,6 +141,48 @@ export default function DashboardMap({
             .map(([id, label]) => ({ value: String(id), label }))
             .sort((a, b) => a.label.localeCompare(b.label));
     }, [pamerans]);
+
+    // Options kabupaten unik dari pameran
+    const kabupatenOptions = useMemo(() => {
+        const set = new Set<string>();
+        pamerans.forEach((p) => {
+            if (p.kabupaten?.trim()) {
+                set.add(p.kabupaten.trim());
+            }
+        });
+        return Array.from(set)
+            .sort((a, b) => a.localeCompare(b))
+            .map((name) => ({ value: name, label: name }));
+    }, [pamerans]);
+
+    // Options kecamatan unik dari pameran (disaring berdasarkan kabupaten terpilih jika ada)
+    const kecamatanOptions = useMemo(() => {
+        const set = new Set<string>();
+        pamerans.forEach((p) => {
+            const matchKab =
+                selectedKabupatenFilter.length === 0 ||
+                (p.kabupaten && selectedKabupatenFilter.includes(p.kabupaten.trim()));
+            if (matchKab && p.kecamatan?.trim()) {
+                set.add(p.kecamatan.trim());
+            }
+        });
+        return Array.from(set)
+            .sort((a, b) => a.localeCompare(b))
+            .map((name) => ({ value: name, label: name }));
+    }, [pamerans, selectedKabupatenFilter]);
+
+    const handleKabupatenChange = (nextVals: string[]) => {
+        setSelectedKabupatenFilter(nextVals);
+        if (nextVals.length > 0 && selectedKecamatanFilter.length > 0) {
+            const validKecamatans = new Set<string>();
+            pamerans.forEach((p) => {
+                if (p.kabupaten && nextVals.includes(p.kabupaten.trim()) && p.kecamatan?.trim()) {
+                    validKecamatans.add(p.kecamatan.trim());
+                }
+            });
+            setSelectedKecamatanFilter((prev) => prev.filter((k) => validKecamatans.has(k)));
+        }
+    };
 
     // State Komparasi Pameran
     const [isCompareMode, setIsCompareMode] = useState(false);
@@ -246,6 +290,20 @@ export default function DashboardMap({
                 }
             }
 
+            // Kabupaten filter (multi-select)
+            if (selectedKabupatenFilter.length > 0) {
+                if (!item.kabupaten || !selectedKabupatenFilter.includes(item.kabupaten.trim())) {
+                    return false;
+                }
+            }
+
+            // Kecamatan filter (multi-select)
+            if (selectedKecamatanFilter.length > 0) {
+                if (!item.kecamatan || !selectedKecamatanFilter.includes(item.kecamatan.trim())) {
+                    return false;
+                }
+            }
+
             return true;
         });
     }, [
@@ -254,7 +312,26 @@ export default function DashboardMap({
         selectedRentalFilter,
         selectedDealerFilter,
         selectedJenisFilter,
+        selectedKabupatenFilter,
+        selectedKecamatanFilter,
     ]);
+
+    const isFiltered =
+        searchQuery.trim() !== '' ||
+        selectedRentalFilter !== 'all' ||
+        selectedDealerFilter.length > 0 ||
+        selectedJenisFilter !== 'all' ||
+        selectedKabupatenFilter.length > 0 ||
+        selectedKecamatanFilter.length > 0;
+
+    const handleResetAllFilters = () => {
+        setSearchQuery('');
+        setSelectedRentalFilter('all');
+        setSelectedDealerFilter([]);
+        setSelectedJenisFilter('all');
+        setSelectedKabupatenFilter([]);
+        setSelectedKecamatanFilter([]);
+    };
 
     // Ref untuk sinkronisasi state komparasi ke Leaflet listener tanpa re-render semua marker
     const compareStateRef = useRef({
@@ -467,7 +544,7 @@ export default function DashboardMap({
 
             if (pameran.is_other_dealer) {
                 marker.bindTooltip(
-                    `<b>Channel Terdaftar</b>${pameran.jenis_pameran?.jenis_pameran ? `<br/><span style="font-size: 10px; color: #4b5563;">${pameran.jenis_pameran.jenis_pameran}</span>` : ''}`,
+                    `<b>${pameran.dealer?.nama_dealer || 'Channel Terdaftar'}</b>${pameran.jenis_pameran?.jenis_pameran ? `<br/><span style="font-size: 10px; color: #4b5563;">${pameran.jenis_pameran.jenis_pameran}</span>` : ''}`,
                     {
                         direction: 'top',
                         offset: [0, -32],
@@ -808,6 +885,45 @@ export default function DashboardMap({
                             ))}
                         </SelectContent>
                     </Select>
+
+                    {/* Filter Kabupaten */}
+                    {kabupatenOptions.length > 0 && (
+                        <MultiSelectFilter
+                            label="Kabupaten"
+                            placeholder="Semua Kab/Kota"
+                            options={kabupatenOptions}
+                            selectedValues={selectedKabupatenFilter}
+                            onChange={handleKabupatenChange}
+                            className="h-8 w-[150px] sm:w-[170px] text-xs"
+                            showSearch={kabupatenOptions.length > 5}
+                        />
+                    )}
+
+                    {/* Filter Kecamatan */}
+                    {kecamatanOptions.length > 0 && (
+                        <MultiSelectFilter
+                            label="Kecamatan"
+                            placeholder="Semua Kecamatan"
+                            options={kecamatanOptions}
+                            selectedValues={selectedKecamatanFilter}
+                            onChange={setSelectedKecamatanFilter}
+                            className="h-8 w-[150px] sm:w-[170px] text-xs"
+                            showSearch={kecamatanOptions.length > 5}
+                        />
+                    )}
+
+                    {isFiltered && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={handleResetAllFilters}
+                            className="h-8 px-2 text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                            title="Reset semua filter peta"
+                        >
+                            <X className="mr-1 size-3" />
+                            Reset
+                        </Button>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-2">

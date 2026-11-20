@@ -526,182 +526,76 @@ export default function LocationPickerMap({
             const lng = Number(item.longitude);
             if (isNaN(lat) || isNaN(lng)) return;
 
-            // Jika role dealer dan merupakan channel dealer lain:
-            // JANGAN munculkan pin point nya, tetapi munculkan radius nya saja (2 km dari titik koordinat)
-            if (item.is_other_dealer || (isDealer && item.is_other_dealer !== false)) {
-                const itemRadiusM = (item.jenis_pameran?.radius_km ?? 2) * 1000;
-                const circle = L.circle([lat, lng], {
-                    radius: itemRadiusM,
-                    color: '#ef4444',
-                    weight: 1.5,
-                    dashArray: '5, 5',
-                    fillColor: '#ef4444',
-                    fillOpacity: 0.12,
-                    className: 'cursor-crosshair',
+            const radiusKmVal = item.jenis_pameran?.radius_km ?? 2;
+            const itemRadiusM = radiusKmVal * 1000;
+            const isOwnChannel = isDealer && item.is_other_dealer === false;
+
+            // Radius Circle
+            const circleColor = isOwnChannel ? '#10b981' : '#ef4444';
+            const circleFillColor = isOwnChannel ? '#10b981' : '#ef4444';
+            const circleFillOpacity = isOwnChannel ? 0.15 : 0.12;
+
+            const circle = L.circle([lat, lng], {
+                radius: itemRadiusM,
+                color: circleColor,
+                weight: 1.5,
+                dashArray: '5, 5',
+                fillColor: circleFillColor,
+                fillOpacity: circleFillOpacity,
+                className: 'cursor-crosshair',
+            });
+
+            const circleLabel = isOwnChannel
+                ? `<b>Radius Channel Anda (${radiusKmVal} km)</b>`
+                : `<b>Radius Channel Terdaftar (${radiusKmVal} km)</b>`;
+
+            circle.bindTooltip(
+                `${circleLabel}<br/><b>${item.dealer?.nama_dealer || (isOwnChannel ? 'Channel Anda' : 'Channel Terdaftar')}</b>${
+                    item.jenis_pameran?.jenis_pameran
+                        ? `<br/><span style="font-size: 10px; color: ${isOwnChannel ? '#047857' : '#4b5563'};">${item.jenis_pameran.jenis_pameran}</span>`
+                        : ''
+                }`,
+                {
+                    sticky: true,
+                    direction: 'top',
+                },
+            );
+
+            if (map) {
+                circle.on('click', (e: L.LeafletMouseEvent) => {
+                    map.fire('click', e);
                 });
-
-                circle.bindTooltip(
-                    `<b>Radius Channel Terdaftar (${item.jenis_pameran?.radius_km ?? 2} km)</b>${
-                        item.jenis_pameran?.jenis_pameran
-                            ? `<br/><span style="font-size: 10px; color: #4b5563;">${item.jenis_pameran.jenis_pameran}</span>`
-                            : ''
-                    }`,
-                    {
-                        sticky: true,
-                        direction: 'top',
-                    },
-                );
-
-                if (map) {
-                    circle.on('click', (e: L.LeafletMouseEvent) => {
-                        map.fire('click', e);
-                    });
-                }
-
-                circle.addTo(layer);
-                return;
             }
 
-            // Jika role dealer dan merupakan channel milik dealer sendiri:
-            if (isDealer) {
-                const ownRadiusM = (item.jenis_pameran?.radius_km ?? 2) * 1000;
-                const ownCircle = L.circle([lat, lng], {
-                    radius: ownRadiusM,
-                    color: '#10b981',
-                    weight: 1.5,
-                    dashArray: '5, 5',
-                    fillColor: '#10b981',
-                    fillOpacity: 0.15,
-                    className: 'cursor-crosshair',
-                });
+            circle.addTo(layer);
 
-                ownCircle.bindTooltip(
-                    `<b>Radius Channel Anda (${item.jenis_pameran?.radius_km ?? 2} km)</b>${
-                        item.jenis_pameran?.jenis_pameran
-                            ? `<br/><span style="font-size: 10px; color: #047857;">${item.jenis_pameran.jenis_pameran}</span>`
-                            : ''
-                    }`,
-                    {
-                        sticky: true,
-                        direction: 'top',
-                    },
-                );
-
-                if (map) {
-                    ownCircle.on('click', (e: L.LeafletMouseEvent) => {
-                        map.fire('click', e);
-                    });
-                }
-
-                ownCircle.addTo(layer);
-
-                const ownIcon = createMapMarkerIcon(L, item.jenis_pameran?.icon_map_url);
-                const ownMarker = L.marker([lat, lng], {
-                    icon: ownIcon,
-                    zIndexOffset: 100,
-                });
-                ownMarker.bindTooltip(
-                    `<b>Channel Anda</b><br/><span style="font-size: 10px;">${item.jenis_pameran?.jenis_pameran || ''} &bull; ${item.kecamatan}</span>`,
-                    { direction: 'top', offset: [0, -10] },
-                );
-                ownMarker.addTo(layer);
-                return;
-            }
-
+            // Pinpoint Marker
             const icon = createMapMarkerIcon(L, item.jenis_pameran?.icon_map_url);
             const marker = L.marker([lat, lng], {
                 icon,
                 zIndexOffset: 100,
             });
 
-            const statusText =
-                item.status === 'disetujui'
-                    ? 'Disetujui'
-                    : item.status === 'menunggu_kabag'
-                      ? 'Menunggu Kabag'
-                      : item.status === 'ditolak'
-                        ? 'Ditolak'
-                        : 'Menunggu SPV';
-
-            const statusColor =
-                item.status === 'disetujui'
-                    ? 'background:#dcfce7;color:#166534;border:1px solid #bbf7d0;'
-                    : item.status === 'menunggu_kabag'
-                      ? 'background:#e0f2fe;color:#075985;border:1px solid #bae6fd;'
-                      : item.status === 'ditolak'
-                        ? 'background:#ffe4e6;color:#9f1239;border:1px solid #fecdd3;'
-                        : 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;';
+            const dealerTitle = isOwnChannel
+                ? `${item.dealer?.nama_dealer || 'Channel Anda'} (Channel Anda)`
+                : (item.dealer?.nama_dealer || 'Channel Terdaftar');
 
             const popupEl = document.createElement('div');
             popupEl.style.cssText =
-                'font-family: inherit; font-size: 12px; line-height: 1.4; min-width: 220px; max-width: 270px; padding: 2px;';
+                'font-family: inherit; font-size: 12px; line-height: 1.4; min-width: 170px; max-width: 240px; padding: 2px;';
             popupEl.innerHTML = `
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px;">
-                    <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; ${statusColor}">
-                        ${statusText}
-                    </span>
-                    <span style="font-size: 10px; color: #6b7280; font-weight: 500;">Channel Terdaftar</span>
-                </div>
                 <div style="font-size: 13px; font-weight: 700; color: #111827; margin-bottom: 2px;">
                     ${item.dealer?.nama_dealer || 'Dealer'}
                 </div>
-                <div style="font-size: 11px; color: #4b5563; margin-bottom: 5px;">
+                <div style="font-size: 11px; color: #4b5563;">
                     <span style="font-weight: 600; color: #1f2937;">${item.jenis_pameran?.jenis_pameran || 'Channel'}</span>
                     ${item.dealer?.kode_dealer ? ` &bull; <span style="font-family: monospace;">${item.dealer.kode_dealer}</span>` : ''}
                 </div>
-                <div style="border-top: 1px dashed #e5e7eb; padding-top: 5px; margin-top: 5px; font-size: 11px; color: #4b5563;">
-                    <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 3px;">
-                        <span>&#128197;</span>
-                        <span>${item.mulai_tanggal_sewa} s/d ${item.tanggal_sewa_berakhir}</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 4px;">
-                        <span>&#128205;</span>
-                        <span style="font-weight: 600;">${item.kecamatan}${item.kabupaten ? `, ${item.kabupaten}` : ''}</span>
-                    </div>
-                    ${item.detail_alamat ? `<div style="font-size: 10px; color: #6b7280; margin-top: 2px; padding-left: 15px;">${item.detail_alamat}</div>` : ''}
-                </div>
-                <div style="margin-top: 8px; border-top: 1px solid #f3f4f6; padding-top: 6px;">
-                    <button type="button" class="use-location-btn" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 4px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 8px; font-size: 11px; font-weight: 600; color: #0f172a; cursor: pointer;">
-                        <span>&#128205;</span> Salin / Gunakan Lokasi Ini
-                    </button>
-                </div>
             `;
-
-            const useBtn = popupEl.querySelector('.use-location-btn');
-            if (useBtn) {
-                useBtn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setPositionRef.current(lat, lng, 16);
-                    const currentRadKm = radiusKmRef.current;
-                    const conflicts = checkRadiusConflicts(
-                        lat,
-                        lng,
-                        existingChannelsRef.current,
-                        channelIdRef.current,
-                        currentRadKm * 1000,
-                    );
-                    setRadiusConflicts(conflicts);
-                    const locationResult: LocationSelectResult = {
-                        kabupaten: item.kabupaten || '',
-                        kecamatan: item.kecamatan || '',
-                        detailAlamat: item.detail_alamat || '',
-                        latitude: lat,
-                        longitude: lng,
-                        hasRadiusConflict: conflicts.length > 0,
-                        conflictDistance: conflicts.length > 0 ? conflicts[0].distance : undefined,
-                    };
-                    onLocationSelectRef.current(locationResult);
-                    setStatusMessage(
-                        `Lokasi disalin dari channel: ${item.dealer?.nama_dealer || 'Channel'} (${item.kecamatan})`,
-                    );
-                    marker.closePopup();
-                });
-            }
 
             marker.bindPopup(popupEl);
             marker.bindTooltip(
-                `<b>${item.dealer?.nama_dealer || 'Channel'}</b><br/><span style="font-size: 10px;">${item.jenis_pameran?.jenis_pameran || ''} &bull; ${item.kecamatan}</span>`,
+                `<b>${dealerTitle}</b><br/><span style="font-size: 10px;">${item.jenis_pameran?.jenis_pameran || ''}</span>`,
                 { direction: 'top', offset: [0, -10] },
             );
 
@@ -1239,9 +1133,7 @@ export default function LocationPickerMap({
                             existingChannels && existingChannels.length > 0 && (
                                 <span className="text-[11px] font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 px-2 py-0.5 rounded-full flex items-center gap-1.5">
                                     <span className="size-1.5 rounded-full bg-blue-500 animate-pulse" />
-                                    {isDealerUser
-                                        ? `${existingChannels.length} Radius Channel (${radiusKm} km)`
-                                        : `${existingChannels.length} Channel Terdaftar`}
+                                    {`${existingChannels.length} Channel Terdaftar`}
                                 </span>
                             )
                         )

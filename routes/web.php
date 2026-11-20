@@ -67,6 +67,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('pameran/{pameran}/approve-spv', [PameranController::class, 'approveSpv'])->name('pameran.approve-spv');
     Route::post('pameran/{pameran}/approve-kabag', [PameranController::class, 'approveKabag'])->name('pameran.approve-kabag');
     Route::post('pameran/{pameran}/reject', [PameranController::class, 'reject'])->name('pameran.reject');
+    Route::post('pameran/{pameran}/upload-persetujuan', [PameranController::class, 'uploadPersetujuan'])->name('pameran.upload-persetujuan');
+    Route::post('pameran/{pameran}/update-kondisi', [PameranController::class, 'updateKondisi'])->name('pameran.update-kondisi');
     Route::resource('pameran', PameranController::class)->except(['show', 'edit']);
     Route::get('meet-and-greet/export', [MeetAndGreetController::class, 'export'])->name('meet-and-greet.export');
     Route::post('meet-and-greet/toggle-status', [MeetAndGreetController::class, 'toggleStatus'])->name('meet-and-greet.toggle-status');

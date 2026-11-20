@@ -25,6 +25,7 @@ class BillboardFactory extends Factory
         return [
             'brand_id' => Brand::where('nama_brand', 'HONDA')->value('id') ?? Brand::firstOrCreate(['nama_brand' => 'HONDA'])->id,
             'lokasi' => 'Jl. '.fake()->streetName().', Mataram',
+            'kabupaten' => fake()->randomElement(['KOTA MATARAM', 'KAB. LOMBOK BARAT', 'KAB. LOMBOK TENGAH', 'KAB. LOMBOK TIMUR']),
             'latitude' => fake()->latitude(-8.70, -8.50),
             'longitude' => fake()->longitude(116.05, 116.20),
             'ukuran' => fake()->randomElement(['4 x 6 m', '5 x 10 m', '8 x 16 m']),

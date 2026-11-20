@@ -73,6 +73,7 @@ interface BillboardsIndexProps {
     billboards: PaginatedBillboards;
     brands: Brand[];
     defaultBrandId?: number | null;
+    kabupatenList?: string[];
     stats: {
         total: number;
         lampu_menyala: number;
@@ -90,6 +91,7 @@ interface BillboardsIndexProps {
         status_lampu?: string;
         status_fisik?: string;
         brand_id?: string;
+        kabupaten?: string;
     };
 }
 
@@ -134,6 +136,7 @@ export default function BillboardsIndex({
     billboards,
     brands = [],
     defaultBrandId,
+    kabupatenList = [],
     stats,
     lampStatuses,
     physicalStatuses,
@@ -150,6 +153,7 @@ export default function BillboardsIndex({
     const [selectedLampFilter, setSelectedLampFilter] = useState(filters.status_lampu || 'all');
     const [selectedPhysicalFilter, setSelectedPhysicalFilter] = useState(filters.status_fisik || 'all');
     const [selectedBrandFilter, setSelectedBrandFilter] = useState(filters.brand_id || 'all');
+    const [selectedKabupatenFilter, setSelectedKabupatenFilter] = useState(filters.kabupaten || 'all');
 
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isEditOpen, setIsEditOpen] = useState(false);
@@ -197,6 +201,7 @@ export default function BillboardsIndex({
     const createForm = useForm<{
         brand_id: string;
         lokasi: string;
+        kabupaten: string;
         latitude: string;
         longitude: string;
         ukuran: string;
@@ -211,6 +216,7 @@ export default function BillboardsIndex({
     }>({
         brand_id: defaultBrandVal,
         lokasi: '',
+        kabupaten: '',
         latitude: '',
         longitude: '',
         ukuran: '',
@@ -227,6 +233,7 @@ export default function BillboardsIndex({
     const editForm = useForm<{
         brand_id: string;
         lokasi: string;
+        kabupaten: string;
         latitude: string;
         longitude: string;
         ukuran: string;
@@ -245,6 +252,7 @@ export default function BillboardsIndex({
     }>({
         brand_id: defaultBrandVal,
         lokasi: '',
+        kabupaten: '',
         latitude: '',
         longitude: '',
         ukuran: '',
@@ -273,6 +281,7 @@ export default function BillboardsIndex({
                     status_lampu: selectedLampFilter === 'all' ? undefined : selectedLampFilter,
                     status_fisik: selectedPhysicalFilter === 'all' ? undefined : selectedPhysicalFilter,
                     brand_id: selectedBrandFilter === 'all' ? undefined : selectedBrandFilter,
+                    kabupaten: selectedKabupatenFilter === 'all' ? undefined : selectedKabupatenFilter,
                 },
             }),
             {},
@@ -285,6 +294,7 @@ export default function BillboardsIndex({
         setSelectedLampFilter('all');
         setSelectedPhysicalFilter('all');
         setSelectedBrandFilter('all');
+        setSelectedKabupatenFilter('all');
         router.get(billboardsRoute.index.url(), {}, { preserveState: true, preserveScroll: true });
     };
 
@@ -292,12 +302,39 @@ export default function BillboardsIndex({
         searchQuery !== '' ||
         selectedLampFilter !== 'all' ||
         selectedPhysicalFilter !== 'all' ||
-        selectedBrandFilter !== 'all';
+        selectedBrandFilter !== 'all' ||
+        selectedKabupatenFilter !== 'all';
+
+    // Helper untuk matching nama kabupaten
+    const matchKabupatenFromList = (raw: string, list: string[]): string => {
+        if (!raw) return '';
+        const clean = raw.toLowerCase().replace(/^(kabupaten|kab\.|kota)\s+/i, '').trim();
+        const found = list.find((k) => {
+            const itemClean = k.toLowerCase().replace(/^(kabupaten|kab\.|kota)\s+/i, '').trim();
+            return itemClean === clean || k.toLowerCase().includes(clean) || clean.includes(itemClean);
+        });
+        return found || raw;
+    };
 
     // Create handlers
     const handleOpenCreate = () => {
         createForm.reset();
-        createForm.setData('brand_id', defaultBrandVal);
+        createForm.setData({
+            brand_id: defaultBrandVal,
+            lokasi: '',
+            kabupaten: '',
+            latitude: '',
+            longitude: '',
+            ukuran: '',
+            tanggal_pasang: '',
+            tanggal_berakhir: '',
+            status_lampu: 'menyala',
+            status_fisik: 'baik',
+            foto_siang: null,
+            foto_malam: null,
+            foto_jarak_jauh: null,
+            foto_jarak_dekat: null,
+        });
         createForm.clearErrors();
         setCreatePreviews({
             foto_siang: null,
@@ -335,7 +372,22 @@ export default function BillboardsIndex({
             preserveScroll: true,
             onSuccess: () => {
                 createForm.reset();
-                createForm.setData('brand_id', defaultBrandVal);
+                createForm.setData({
+                    brand_id: defaultBrandVal,
+                    lokasi: '',
+                    kabupaten: '',
+                    latitude: '',
+                    longitude: '',
+                    ukuran: '',
+                    tanggal_pasang: '',
+                    tanggal_berakhir: '',
+                    status_lampu: 'menyala',
+                    status_fisik: 'baik',
+                    foto_siang: null,
+                    foto_malam: null,
+                    foto_jarak_jauh: null,
+                    foto_jarak_dekat: null,
+                });
                 setIsCreateOpen(false);
             },
         });
@@ -348,6 +400,7 @@ export default function BillboardsIndex({
         editForm.setData({
             brand_id: billboard.brand_id ? String(billboard.brand_id) : defaultBrandVal,
             lokasi: billboard.lokasi,
+            kabupaten: billboard.kabupaten || '',
             latitude: String(billboard.latitude),
             longitude: String(billboard.longitude),
             ukuran: billboard.ukuran,
@@ -411,6 +464,7 @@ export default function BillboardsIndex({
                 _method: 'PUT',
                 brand_id: editForm.data.brand_id,
                 lokasi: editForm.data.lokasi,
+                kabupaten: editForm.data.kabupaten,
                 latitude: editForm.data.latitude,
                 longitude: editForm.data.longitude,
                 ukuran: editForm.data.ukuran,
@@ -463,11 +517,13 @@ export default function BillboardsIndex({
         result: LocationSelectResult,
         targetForm: typeof createForm | typeof editForm,
     ) => {
+        const matchedKab = matchKabupatenFromList(result.kabupaten || '', kabupatenList);
         targetForm.setData({
             ...targetForm.data,
             latitude: result.latitude.toFixed(6),
             longitude: result.longitude.toFixed(6),
             lokasi: targetForm.data.lokasi || result.detailAlamat || result.displayName || '',
+            kabupaten: targetForm.data.kabupaten || matchedKab,
         });
     };
 
@@ -702,6 +758,23 @@ export default function BillboardsIndex({
                                 </SelectContent>
                             </Select>
 
+                            <Select
+                                value={selectedKabupatenFilter}
+                                onValueChange={(val) => setSelectedKabupatenFilter(val)}
+                            >
+                                <SelectTrigger className="w-[160px] text-xs">
+                                    <SelectValue placeholder="Semua Kabupaten" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Semua Kabupaten</SelectItem>
+                                    {kabupatenList.map((kab) => (
+                                        <SelectItem key={kab} value={kab}>
+                                            {kab}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
                             <Button type="submit" variant="secondary" size="sm" className="h-9">
                                 Terapkan
                             </Button>
@@ -728,6 +801,7 @@ export default function BillboardsIndex({
                             <TableRow>
                                 <TableHead className="w-12 text-center">No</TableHead>
                                 <TableHead className="min-w-[200px]">Lokasi & Koordinat</TableHead>
+                                <TableHead className="min-w-[140px]">Kabupaten</TableHead>
                                 <TableHead className="min-w-[110px]">Brand</TableHead>
                                 <TableHead className="min-w-[120px]">Ukuran</TableHead>
                                 <TableHead className="min-w-[180px]">Periode Pasang</TableHead>
@@ -740,7 +814,7 @@ export default function BillboardsIndex({
                         <TableBody>
                             {billboards.data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={9} className="h-44 text-center">
+                                    <TableCell colSpan={10} className="h-44 text-center">
                                         <div className="flex flex-col items-center justify-center gap-2 text-neutral-500 dark:text-neutral-400">
                                             <Presentation className="size-10 opacity-30" />
                                             <p className="font-medium">Tidak ada data billboard ditemukan.</p>
@@ -802,6 +876,12 @@ export default function BillboardsIndex({
                                                         {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
                                                         <ExternalLink className="size-2.5 opacity-60" />
                                                     </a>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex items-center gap-1.5 font-medium text-xs text-neutral-800 dark:text-neutral-200">
+                                                    <MapPin className="size-3 text-neutral-400 shrink-0" />
+                                                    <span>{item.kabupaten || '-'}</span>
                                                 </div>
                                             </TableCell>
                                             <TableCell>
@@ -991,18 +1071,42 @@ export default function BillboardsIndex({
                                 </Button>
                             </div>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="create-lokasi" className="text-xs font-semibold">
-                                    Alamat / Nama Lokasi <span className="text-rose-500">*</span>
-                                </Label>
-                                <Input
-                                    id="create-lokasi"
-                                    placeholder="Contoh: Jl. Pejanggik No. 45, Cakranegara, Mataram"
-                                    value={createForm.data.lokasi}
-                                    onChange={(e) => createForm.setData('lokasi', e.target.value)}
-                                    required
-                                />
-                                <InputError message={createForm.errors.lokasi} />
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="create-lokasi" className="text-xs font-semibold">
+                                        Alamat / Nama Lokasi <span className="text-rose-500">*</span>
+                                    </Label>
+                                    <Input
+                                        id="create-lokasi"
+                                        placeholder="Contoh: Jl. Pejanggik No. 45, Cakranegara, Mataram"
+                                        value={createForm.data.lokasi}
+                                        onChange={(e) => createForm.setData('lokasi', e.target.value)}
+                                        required
+                                    />
+                                    <InputError message={createForm.errors.lokasi} />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="create-kabupaten" className="text-xs font-semibold">
+                                        Kabupaten / Kota
+                                    </Label>
+                                    <Select
+                                        value={createForm.data.kabupaten}
+                                        onValueChange={(val) => createForm.setData('kabupaten', val)}
+                                    >
+                                        <SelectTrigger id="create-kabupaten" className="text-xs">
+                                            <SelectValue placeholder="Pilih Kabupaten / Kota" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {kabupatenList.map((kab) => (
+                                                <SelectItem key={kab} value={kab}>
+                                                    {kab}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <InputError message={createForm.errors.kabupaten} />
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1293,17 +1397,41 @@ export default function BillboardsIndex({
                                 </Button>
                             </div>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="edit-lokasi" className="text-xs font-semibold">
-                                    Alamat / Nama Lokasi <span className="text-rose-500">*</span>
-                                </Label>
-                                <Input
-                                    id="edit-lokasi"
-                                    value={editForm.data.lokasi}
-                                    onChange={(e) => editForm.setData('lokasi', e.target.value)}
-                                    required
-                                />
-                                <InputError message={editForm.errors.lokasi} />
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="edit-lokasi" className="text-xs font-semibold">
+                                        Alamat / Nama Lokasi <span className="text-rose-500">*</span>
+                                    </Label>
+                                    <Input
+                                        id="edit-lokasi"
+                                        value={editForm.data.lokasi}
+                                        onChange={(e) => editForm.setData('lokasi', e.target.value)}
+                                        required
+                                    />
+                                    <InputError message={editForm.errors.lokasi} />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="edit-kabupaten" className="text-xs font-semibold">
+                                        Kabupaten / Kota
+                                    </Label>
+                                    <Select
+                                        value={editForm.data.kabupaten}
+                                        onValueChange={(val) => editForm.setData('kabupaten', val)}
+                                    >
+                                        <SelectTrigger id="edit-kabupaten" className="text-xs">
+                                            <SelectValue placeholder="Pilih Kabupaten / Kota" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {kabupatenList.map((kab) => (
+                                                <SelectItem key={kab} value={kab}>
+                                                    {kab}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <InputError message={editForm.errors.kabupaten} />
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1581,7 +1709,7 @@ export default function BillboardsIndex({
                     {detailBillboard && (
                         <div className="space-y-5">
                             {/* Metadata Overview */}
-                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 rounded-xl border border-neutral-200/80 bg-neutral-50/70 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/60 text-xs">
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-6 rounded-xl border border-neutral-200/80 bg-neutral-50/70 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/60 text-xs">
                                 <div>
                                     <span className="text-neutral-500">Brand</span>
                                     <div className="mt-0.5">
@@ -1592,6 +1720,12 @@ export default function BillboardsIndex({
                                             {detailBillboard.brand?.nama_brand || 'HONDA'}
                                         </Badge>
                                     </div>
+                                </div>
+                                <div>
+                                    <span className="text-neutral-500">Kabupaten</span>
+                                    <p className="font-semibold text-neutral-900 dark:text-neutral-100">
+                                        {detailBillboard.kabupaten || '-'}
+                                    </p>
                                 </div>
                                 <div>
                                     <span className="text-neutral-500">Ukuran</span>
@@ -1625,7 +1759,10 @@ export default function BillboardsIndex({
                                 <div className="border-b bg-neutral-50 px-3.5 py-2 text-xs font-semibold dark:bg-neutral-900 flex items-center justify-between">
                                     <div className="flex items-center gap-1.5">
                                         <MapPin className="size-3.5 text-indigo-600" />
-                                        <span>{detailBillboard.lokasi}</span>
+                                        <span>
+                                            {detailBillboard.lokasi}
+                                            {detailBillboard.kabupaten ? `, ${detailBillboard.kabupaten}` : ''}
+                                        </span>
                                     </div>
                                     <a
                                         href={`https://www.google.com/maps?q=${detailBillboard.latitude},${detailBillboard.longitude}`}

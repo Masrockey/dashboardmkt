@@ -8,6 +8,7 @@ use App\Http\Requests\BillboardStoreRequest;
 use App\Http\Requests\BillboardUpdateRequest;
 use App\Models\Billboard;
 use App\Models\Brand;
+use App\Models\Kabupaten;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,26 +29,34 @@ class BillboardController extends Controller
         $statusLampu = $request->string('status_lampu')->toString();
         $statusFisik = $request->string('status_fisik')->toString();
         $brandId = $request->string('brand_id')->toString();
+        $kabupaten = $request->string('kabupaten')->toString();
 
         $billboards = Billboard::query()
             ->with('brand')
             ->when($search !== '', function (Builder $query) use ($search) {
                 $query->where(function (Builder $subQuery) use ($search) {
                     $subQuery->where('lokasi', 'like', "%{$search}%")
+                        ->orWhere('kabupaten', 'like', "%{$search}%")
                         ->orWhere('ukuran', 'like', "%{$search}%");
                 });
             })
             ->when($statusLampu !== '', fn (Builder $query) => $query->where('status_lampu', $statusLampu))
             ->when($statusFisik !== '', fn (Builder $query) => $query->where('status_fisik', $statusFisik))
             ->when($brandId !== '' && $brandId !== 'all', fn (Builder $query) => $query->where('brand_id', $brandId))
+            ->when($kabupaten !== '' && $kabupaten !== 'all', fn (Builder $query) => $query->where('kabupaten', $kabupaten))
             ->latest('id')
             ->paginate(10)
             ->withQueryString();
+
+        $masterKabupatens = Kabupaten::query()->orderBy('nama_kabupaten')->pluck('nama_kabupaten');
+        $billboardKabupatens = Billboard::query()->whereNotNull('kabupaten')->where('kabupaten', '!=', '')->distinct()->pluck('kabupaten');
+        $kabupatenList = $masterKabupatens->merge($billboardKabupatens)->unique()->sort()->values();
 
         return Inertia::render('billboards/index', [
             'billboards' => $billboards,
             'brands' => Brand::query()->orderBy('nama_brand')->get(['id', 'nama_brand']),
             'defaultBrandId' => Brand::where('nama_brand', 'HONDA')->value('id') ?? Brand::first()?->id,
+            'kabupatenList' => $kabupatenList,
             'stats' => [
                 'total' => Billboard::count(),
                 'lampu_menyala' => Billboard::where('status_lampu', BillboardLampStatus::Menyala)->count(),
@@ -71,6 +80,7 @@ class BillboardController extends Controller
                 'status_lampu' => $statusLampu,
                 'status_fisik' => $statusFisik,
                 'brand_id' => $brandId,
+                'kabupaten' => $kabupaten,
             ],
         ]);
     }

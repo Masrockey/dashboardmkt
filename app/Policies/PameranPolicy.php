@@ -47,7 +47,16 @@ class PameranPolicy
     public function update(User $user, Pameran $pameran): bool
     {
         if ($user->isDealerOnly()) {
-            return $user->dealer_id !== null && $pameran->dealer_id === $user->dealer_id;
+            if ($user->dealer_id === null || $pameran->dealer_id !== $user->dealer_id) {
+                return false;
+            }
+
+            // Role dealer tidak bisa melakukan edit pada list channel yang sudah disetujui oleh SPV
+            if ($pameran->status === PameranStatus::Disetujui || $pameran->spv_approved_at !== null) {
+                return false;
+            }
+
+            return true;
         }
 
         return true;
@@ -77,7 +86,16 @@ class PameranPolicy
     public function delete(User $user, Pameran $pameran): bool
     {
         if ($user->isDealerOnly()) {
-            return $user->dealer_id !== null && $pameran->dealer_id === $user->dealer_id;
+            if ($user->dealer_id === null || $pameran->dealer_id !== $user->dealer_id) {
+                return false;
+            }
+
+            // Role dealer tidak bisa menghapus channel yang sudah disetujui oleh SPV
+            if ($pameran->status === PameranStatus::Disetujui || $pameran->spv_approved_at !== null) {
+                return false;
+            }
+
+            return true;
         }
 
         return true;
@@ -120,5 +138,37 @@ class PameranPolicy
         }
 
         return false;
+    }
+
+    /**
+     * Determine whether the user can upload approval file for the channel.
+     */
+    public function uploadPersetujuan(User $user, Pameran $pameran): bool
+    {
+        if ($pameran->status !== PameranStatus::Disetujui) {
+            return false;
+        }
+
+        if ($user->isDealerOnly()) {
+            return $user->dealer_id !== null && $pameran->dealer_id === $user->dealer_id;
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine whether the user can update condition photo for the channel.
+     */
+    public function updateKondisi(User $user, Pameran $pameran): bool
+    {
+        if ($pameran->status !== PameranStatus::Disetujui) {
+            return false;
+        }
+
+        if ($user->isDealerOnly()) {
+            return $user->dealer_id !== null && $pameran->dealer_id === $user->dealer_id;
+        }
+
+        return true;
     }
 }
