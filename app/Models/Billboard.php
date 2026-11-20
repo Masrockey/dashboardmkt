@@ -34,6 +34,7 @@ class Billboard extends Model
      * @var list<string>
      */
     protected $fillable = [
+        'brand_id',
         'lokasi',
         'latitude',
         'longitude',
@@ -69,6 +70,7 @@ class Billboard extends Model
     protected function casts(): array
     {
         return [
+            'brand_id' => 'integer',
             'latitude' => 'float',
             'longitude' => 'float',
             'tanggal_pasang' => 'date:Y-m-d',
@@ -96,6 +98,16 @@ class Billboard extends Model
         if ($path && Storage::disk('public')->exists($path)) {
             Storage::disk('public')->delete($path);
         }
+    }
+
+    /**
+     * Get the brand associated with this billboard.
+     *
+     * @return BelongsTo<Brand, $this>
+     */
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
     }
 
     /**

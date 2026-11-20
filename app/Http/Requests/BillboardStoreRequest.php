@@ -28,6 +28,7 @@ class BillboardStoreRequest extends FormRequest
         $photoRule = ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'];
 
         return [
+            'brand_id' => ['required', 'exists:brands,id'],
             'lokasi' => ['required', 'string', 'max:255'],
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
@@ -51,6 +52,7 @@ class BillboardStoreRequest extends FormRequest
     public function attributes(): array
     {
         return [
+            'brand_id' => 'brand',
             'tanggal_pasang' => 'tanggal pasang',
             'tanggal_berakhir' => 'tanggal berakhir',
             'status_lampu' => 'status lampu',

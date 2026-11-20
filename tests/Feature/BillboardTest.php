@@ -3,6 +3,7 @@
 use App\Enums\BillboardLampStatus;
 use App\Enums\BillboardPhysicalStatus;
 use App\Models\Billboard;
+use App\Models\Brand;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -41,6 +42,8 @@ test('superadmin can view the billboards page', function () {
     $response->assertInertia(fn ($page) => $page
         ->component('billboards/index')
         ->has('billboards.data', 1)
+        ->has('brands')
+        ->has('defaultBrandId')
         ->has('stats')
         ->has('lampStatuses')
         ->has('physicalStatuses')
@@ -78,7 +81,10 @@ test('authorized user can create billboard with evidence photos', function () {
     $fotoJauh = UploadedFile::fake()->image('jauh.jpg');
     $fotoDekat = UploadedFile::fake()->image('dekat.jpg');
 
+    $brand = Brand::first() ?? Brand::factory()->create(['nama_brand' => 'HONDA']);
+
     $response = $this->actingAs($superadmin)->post(route('billboards.store'), [
+        'brand_id' => $brand->id,
         'lokasi' => 'Simpang Lima Ampenan, Mataram',
         'latitude' => -8.574123,
         'longitude' => 116.085432,
@@ -96,6 +102,7 @@ test('authorized user can create billboard with evidence photos', function () {
     $response->assertRedirect(route('billboards.index'));
 
     $this->assertDatabaseHas('billboards', [
+        'brand_id' => $brand->id,
         'lokasi' => 'Simpang Lima Ampenan, Mataram',
         'ukuran' => '5 x 10 m',
         'status_lampu' => BillboardLampStatus::Menyala->value,
@@ -104,6 +111,7 @@ test('authorized user can create billboard with evidence photos', function () {
 
     $billboard = Billboard::where('lokasi', 'Simpang Lima Ampenan, Mataram')->first();
     expect($billboard)->not->toBeNull();
+    expect($billboard->brand_id)->toBe($brand->id);
     expect($billboard->foto_siang)->not->toBeNull();
     expect($billboard->foto_malam)->not->toBeNull();
     expect($billboard->foto_jarak_jauh)->not->toBeNull();
@@ -122,6 +130,7 @@ test('billboard creation validates required inputs', function () {
     ]);
 
     $response = $this->actingAs($superadmin)->post(route('billboards.store'), [
+        'brand_id' => '',
         'lokasi' => '',
         'latitude' => 'invalid',
         'longitude' => '',
@@ -132,6 +141,7 @@ test('billboard creation validates required inputs', function () {
     ]);
 
     $response->assertSessionHasErrors([
+        'brand_id',
         'lokasi',
         'latitude',
         'longitude',
@@ -150,9 +160,11 @@ test('authorized user can update billboard and replace evidence photos', functio
         'role' => 'superadmin',
     ]);
 
+    $brand = Brand::first() ?? Brand::factory()->create(['nama_brand' => 'HONDA']);
     $oldPhoto = UploadedFile::fake()->image('old_siang.jpg')->store('billboards', 'public');
 
     $billboard = Billboard::factory()->create([
+        'brand_id' => $brand->id,
         'lokasi' => 'Lokasi Lama',
         'foto_siang' => $oldPhoto,
     ]);
@@ -160,6 +172,7 @@ test('authorized user can update billboard and replace evidence photos', functio
     $newPhoto = UploadedFile::fake()->image('new_siang.jpg');
 
     $response = $this->actingAs($superadmin)->put(route('billboards.update', $billboard), [
+        'brand_id' => $brand->id,
         'lokasi' => 'Lokasi Diperbarui',
         'latitude' => -8.583300,
         'longitude' => 116.116700,
@@ -174,6 +187,7 @@ test('authorized user can update billboard and replace evidence photos', functio
     $response->assertRedirect(route('billboards.index'));
 
     $billboard->refresh();
+    expect($billboard->brand_id)->toBe($brand->id);
     expect($billboard->lokasi)->toBe('Lokasi Diperbarui');
     expect($billboard->ukuran)->toBe('4 x 8 m');
     expect($billboard->status_lampu)->toBe(BillboardLampStatus::Mati);

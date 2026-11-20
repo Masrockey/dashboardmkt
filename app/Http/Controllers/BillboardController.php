@@ -7,6 +7,7 @@ use App\Enums\BillboardPhysicalStatus;
 use App\Http\Requests\BillboardStoreRequest;
 use App\Http\Requests\BillboardUpdateRequest;
 use App\Models\Billboard;
+use App\Models\Brand;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,8 +27,10 @@ class BillboardController extends Controller
         $search = $request->string('search')->toString();
         $statusLampu = $request->string('status_lampu')->toString();
         $statusFisik = $request->string('status_fisik')->toString();
+        $brandId = $request->string('brand_id')->toString();
 
         $billboards = Billboard::query()
+            ->with('brand')
             ->when($search !== '', function (Builder $query) use ($search) {
                 $query->where(function (Builder $subQuery) use ($search) {
                     $subQuery->where('lokasi', 'like', "%{$search}%")
@@ -36,12 +39,15 @@ class BillboardController extends Controller
             })
             ->when($statusLampu !== '', fn (Builder $query) => $query->where('status_lampu', $statusLampu))
             ->when($statusFisik !== '', fn (Builder $query) => $query->where('status_fisik', $statusFisik))
+            ->when($brandId !== '' && $brandId !== 'all', fn (Builder $query) => $query->where('brand_id', $brandId))
             ->latest('id')
             ->paginate(10)
             ->withQueryString();
 
         return Inertia::render('billboards/index', [
             'billboards' => $billboards,
+            'brands' => Brand::query()->orderBy('nama_brand')->get(['id', 'nama_brand']),
+            'defaultBrandId' => Brand::where('nama_brand', 'HONDA')->value('id') ?? Brand::first()?->id,
             'stats' => [
                 'total' => Billboard::count(),
                 'lampu_menyala' => Billboard::where('status_lampu', BillboardLampStatus::Menyala)->count(),
@@ -64,6 +70,7 @@ class BillboardController extends Controller
                 'search' => $search,
                 'status_lampu' => $statusLampu,
                 'status_fisik' => $statusFisik,
+                'brand_id' => $brandId,
             ],
         ]);
     }

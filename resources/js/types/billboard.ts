@@ -1,3 +1,5 @@
+import type { Brand } from './brand';
+
 export type BillboardLampStatus = 'menyala' | 'mati' | 'tanpa_lampu';
 
 export type BillboardPhysicalStatus = 'baik' | 'rusak_ringan' | 'rusak_berat';
@@ -10,6 +12,8 @@ export type BillboardPhotoField =
 
 export interface Billboard {
     id: number;
+    brand_id?: number | null;
+    brand?: Brand | null;
     lokasi: string;
     latitude: number;
     longitude: number;

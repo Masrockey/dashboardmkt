@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\BillboardLampStatus;
 use App\Enums\BillboardPhysicalStatus;
 use App\Models\Billboard;
+use App\Models\Brand;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -22,6 +23,7 @@ class BillboardFactory extends Factory
         $tanggalPasang = fake()->dateTimeBetween('-6 months', 'now');
 
         return [
+            'brand_id' => Brand::where('nama_brand', 'HONDA')->value('id') ?? Brand::firstOrCreate(['nama_brand' => 'HONDA'])->id,
             'lokasi' => 'Jl. '.fake()->streetName().', Mataram',
             'latitude' => fake()->latitude(-8.70, -8.50),
             'longitude' => fake()->longitude(116.05, 116.20),

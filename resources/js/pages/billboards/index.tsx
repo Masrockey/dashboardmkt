@@ -65,11 +65,14 @@ import type {
     BillboardPhotoField,
     BillboardPhysicalStatus,
     BillboardStatusOption,
+    Brand,
     PaginatedBillboards,
 } from '@/types';
 
 interface BillboardsIndexProps {
     billboards: PaginatedBillboards;
+    brands: Brand[];
+    defaultBrandId?: number | null;
     stats: {
         total: number;
         lampu_menyala: number;
@@ -86,6 +89,7 @@ interface BillboardsIndexProps {
         search?: string;
         status_lampu?: string;
         status_fisik?: string;
+        brand_id?: string;
     };
 }
 
@@ -128,15 +132,24 @@ const PHOTO_CONFIG: Array<{
 
 export default function BillboardsIndex({
     billboards,
+    brands = [],
+    defaultBrandId,
     stats,
     lampStatuses,
     physicalStatuses,
     can,
     filters,
 }: BillboardsIndexProps) {
+    const hondaBrand = useMemo(
+        () => brands.find((b) => b.nama_brand.toUpperCase() === 'HONDA') || brands[0],
+        [brands],
+    );
+    const defaultBrandVal = String(defaultBrandId || hondaBrand?.id || '');
+
     const [searchQuery, setSearchQuery] = useState(filters.search || '');
     const [selectedLampFilter, setSelectedLampFilter] = useState(filters.status_lampu || 'all');
     const [selectedPhysicalFilter, setSelectedPhysicalFilter] = useState(filters.status_fisik || 'all');
+    const [selectedBrandFilter, setSelectedBrandFilter] = useState(filters.brand_id || 'all');
 
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isEditOpen, setIsEditOpen] = useState(false);
@@ -182,6 +195,7 @@ export default function BillboardsIndex({
 
     // Forms
     const createForm = useForm<{
+        brand_id: string;
         lokasi: string;
         latitude: string;
         longitude: string;
@@ -195,6 +209,7 @@ export default function BillboardsIndex({
         foto_jarak_jauh: File | null;
         foto_jarak_dekat: File | null;
     }>({
+        brand_id: defaultBrandVal,
         lokasi: '',
         latitude: '',
         longitude: '',
@@ -210,6 +225,7 @@ export default function BillboardsIndex({
     });
 
     const editForm = useForm<{
+        brand_id: string;
         lokasi: string;
         latitude: string;
         longitude: string;
@@ -227,6 +243,7 @@ export default function BillboardsIndex({
         remove_foto_jarak_jauh: boolean;
         remove_foto_jarak_dekat: boolean;
     }>({
+        brand_id: defaultBrandVal,
         lokasi: '',
         latitude: '',
         longitude: '',
@@ -255,6 +272,7 @@ export default function BillboardsIndex({
                     search: searchQuery || undefined,
                     status_lampu: selectedLampFilter === 'all' ? undefined : selectedLampFilter,
                     status_fisik: selectedPhysicalFilter === 'all' ? undefined : selectedPhysicalFilter,
+                    brand_id: selectedBrandFilter === 'all' ? undefined : selectedBrandFilter,
                 },
             }),
             {},
@@ -266,15 +284,20 @@ export default function BillboardsIndex({
         setSearchQuery('');
         setSelectedLampFilter('all');
         setSelectedPhysicalFilter('all');
+        setSelectedBrandFilter('all');
         router.get(billboardsRoute.index.url(), {}, { preserveState: true, preserveScroll: true });
     };
 
     const isFiltered =
-        searchQuery !== '' || selectedLampFilter !== 'all' || selectedPhysicalFilter !== 'all';
+        searchQuery !== '' ||
+        selectedLampFilter !== 'all' ||
+        selectedPhysicalFilter !== 'all' ||
+        selectedBrandFilter !== 'all';
 
     // Create handlers
     const handleOpenCreate = () => {
         createForm.reset();
+        createForm.setData('brand_id', defaultBrandVal);
         createForm.clearErrors();
         setCreatePreviews({
             foto_siang: null,
@@ -312,6 +335,7 @@ export default function BillboardsIndex({
             preserveScroll: true,
             onSuccess: () => {
                 createForm.reset();
+                createForm.setData('brand_id', defaultBrandVal);
                 setIsCreateOpen(false);
             },
         });
@@ -322,6 +346,7 @@ export default function BillboardsIndex({
         setSelectedBillboard(billboard);
         editForm.clearErrors();
         editForm.setData({
+            brand_id: billboard.brand_id ? String(billboard.brand_id) : defaultBrandVal,
             lokasi: billboard.lokasi,
             latitude: String(billboard.latitude),
             longitude: String(billboard.longitude),
@@ -659,6 +684,23 @@ export default function BillboardsIndex({
                                 </SelectContent>
                             </Select>
 
+                            <Select
+                                value={selectedBrandFilter}
+                                onValueChange={(val) => setSelectedBrandFilter(val)}
+                            >
+                                <SelectTrigger className="w-[150px] text-xs">
+                                    <SelectValue placeholder="Semua Brand" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Semua Brand</SelectItem>
+                                    {brands.map((b) => (
+                                        <SelectItem key={b.id} value={String(b.id)}>
+                                            {b.nama_brand}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
                             <Button type="submit" variant="secondary" size="sm" className="h-9">
                                 Terapkan
                             </Button>
@@ -685,6 +727,7 @@ export default function BillboardsIndex({
                             <TableRow>
                                 <TableHead className="w-12 text-center">No</TableHead>
                                 <TableHead className="min-w-[200px]">Lokasi & Koordinat</TableHead>
+                                <TableHead className="min-w-[110px]">Brand</TableHead>
                                 <TableHead className="min-w-[120px]">Ukuran</TableHead>
                                 <TableHead className="min-w-[180px]">Periode Pasang</TableHead>
                                 <TableHead className="min-w-[130px]">Status Lampu</TableHead>
@@ -696,7 +739,7 @@ export default function BillboardsIndex({
                         <TableBody>
                             {billboards.data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={8} className="h-44 text-center">
+                                    <TableCell colSpan={9} className="h-44 text-center">
                                         <div className="flex flex-col items-center justify-center gap-2 text-neutral-500 dark:text-neutral-400">
                                             <Presentation className="size-10 opacity-30" />
                                             <p className="font-medium">Tidak ada data billboard ditemukan.</p>
@@ -759,6 +802,14 @@ export default function BillboardsIndex({
                                                         <ExternalLink className="size-2.5 opacity-60" />
                                                     </a>
                                                 </div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge
+                                                    variant="outline"
+                                                    className="font-semibold text-xs border-red-200 text-red-700 bg-red-50/60 dark:border-red-900/60 dark:text-red-400 dark:bg-red-950/30"
+                                                >
+                                                    {item.brand?.nama_brand || 'HONDA'}
+                                                </Badge>
                                             </TableCell>
                                             <TableCell>
                                                 <Badge variant="outline" className="font-mono text-xs">
@@ -999,7 +1050,30 @@ export default function BillboardsIndex({
                         </div>
 
                         {/* Section 2: Spesifikasi & Periode */}
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="create-brand" className="text-xs font-semibold">
+                                    Brand <span className="text-rose-500">*</span>
+                                </Label>
+                                <Select
+                                    value={createForm.data.brand_id}
+                                    onValueChange={(val) => createForm.setData('brand_id', val)}
+                                    required
+                                >
+                                    <SelectTrigger id="create-brand" className="text-xs">
+                                        <SelectValue placeholder="Pilih Brand" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {brands.map((b) => (
+                                            <SelectItem key={b.id} value={String(b.id)}>
+                                                {b.nama_brand}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <InputError message={createForm.errors.brand_id} />
+                            </div>
+
                             <div className="space-y-1.5">
                                 <Label htmlFor="create-ukuran" className="text-xs font-semibold">
                                     Ukuran Billboard <span className="text-rose-500">*</span>
@@ -1275,7 +1349,30 @@ export default function BillboardsIndex({
                         </div>
 
                         {/* Section 2: Spesifikasi & Periode */}
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="edit-brand" className="text-xs font-semibold">
+                                    Brand <span className="text-rose-500">*</span>
+                                </Label>
+                                <Select
+                                    value={editForm.data.brand_id}
+                                    onValueChange={(val) => editForm.setData('brand_id', val)}
+                                    required
+                                >
+                                    <SelectTrigger id="edit-brand" className="text-xs">
+                                        <SelectValue placeholder="Pilih Brand" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {brands.map((b) => (
+                                            <SelectItem key={b.id} value={String(b.id)}>
+                                                {b.nama_brand}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <InputError message={editForm.errors.brand_id} />
+                            </div>
+
                             <div className="space-y-1.5">
                                 <Label htmlFor="edit-ukuran" className="text-xs font-semibold">
                                     Ukuran Billboard <span className="text-rose-500">*</span>
@@ -1483,7 +1580,18 @@ export default function BillboardsIndex({
                     {detailBillboard && (
                         <div className="space-y-5">
                             {/* Metadata Overview */}
-                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 rounded-xl border border-neutral-200/80 bg-neutral-50/70 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/60 text-xs">
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 rounded-xl border border-neutral-200/80 bg-neutral-50/70 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/60 text-xs">
+                                <div>
+                                    <span className="text-neutral-500">Brand</span>
+                                    <div className="mt-0.5">
+                                        <Badge
+                                            variant="outline"
+                                            className="font-semibold text-xs border-red-200 text-red-700 bg-red-50/60 dark:border-red-900/60 dark:text-red-400 dark:bg-red-950/30"
+                                        >
+                                            {detailBillboard.brand?.nama_brand || 'HONDA'}
+                                        </Badge>
+                                    </div>
+                                </div>
                                 <div>
                                     <span className="text-neutral-500">Ukuran</span>
                                     <p className="font-bold font-mono text-neutral-900 dark:text-neutral-100">
