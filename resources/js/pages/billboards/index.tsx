@@ -409,6 +409,7 @@ export default function BillboardsIndex({
             billboardsRoute.update.url(selectedBillboard.id),
             {
                 _method: 'PUT',
+                brand_id: editForm.data.brand_id,
                 lokasi: editForm.data.lokasi,
                 latitude: editForm.data.latitude,
                 longitude: editForm.data.longitude,
