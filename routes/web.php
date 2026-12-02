@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BillboardController;
 use App\Http\Controllers\BrandController;
+use App\Http\Controllers\BtlActivityController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DealerController;
@@ -87,6 +88,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Promosi - ATL
     Route::resource('billboards', BillboardController::class)->except(['create', 'show', 'edit']);
+
+    // Promosi - BTL
+    Route::post('btl/extract-exif', [BtlActivityController::class, 'extractExif'])->name('btl.extract-exif');
+    Route::resource('btl', BtlActivityController::class)->except(['create', 'show', 'edit'])->parameters(['btl' => 'btl']);
+
     Route::get('api/geocode/search', [GeocodeController::class, 'search'])->name('geocode.search');
     Route::get('api/geocode/reverse', [GeocodeController::class, 'reverse'])->name('geocode.reverse');
 

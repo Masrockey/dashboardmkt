@@ -168,6 +168,27 @@ class Role extends Model
             'label' => 'Hapus Form',
             'description' => 'Menghapus data form survey/event BTL',
         ],
+        'promosi.btl.input.read' => [
+            'group' => 'Promosi',
+            'feature' => 'BTL - Input BTL',
+            'action' => 'read',
+            'label' => 'Lihat Input BTL',
+            'description' => 'Melihat daftar dan detail kegiatan BTL dealer',
+        ],
+        'promosi.btl.input.write' => [
+            'group' => 'Promosi',
+            'feature' => 'BTL - Input BTL',
+            'action' => 'write',
+            'label' => 'Tambah & Edit Input BTL',
+            'description' => 'Menginput dan memperbarui data kegiatan BTL',
+        ],
+        'promosi.btl.input.delete' => [
+            'group' => 'Promosi',
+            'feature' => 'BTL - Input BTL',
+            'action' => 'delete',
+            'label' => 'Hapus Input BTL',
+            'description' => 'Menghapus data kegiatan BTL',
+        ],
 
         // ==================== MARKETING ====================
         'marketing.dashboard.read' => [
@@ -485,6 +506,7 @@ class Role extends Model
             'promosi.btl.read',
             'promosi.btl.write',
             'promosi.btl.delete',
+            'promosi.btl.input',
             'form_builder.create',
             'form_builder.index',
             'form_builder.read',
@@ -581,13 +603,13 @@ class Role extends Model
                 return in_array('promosi.btl.delete', $perms, true);
             }
             foreach ($perms as $p) {
-                if (str_starts_with($p, 'promosi.btl.')) {
+                if (in_array($p, ['promosi.btl.read', 'promosi.btl.write', 'promosi.btl.delete'], true)) {
                     return true;
                 }
             }
         }
 
-        if (str_starts_with($permission, 'promosi.btl.') || $permission === 'promosi.btl') {
+        if ((str_starts_with($permission, 'promosi.btl.') || $permission === 'promosi.btl') && ! str_starts_with($permission, 'promosi.btl.input')) {
             if (in_array('form_builder', $perms, true)) {
                 return true;
             }

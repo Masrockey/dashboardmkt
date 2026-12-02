@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import billboards from '@/routes/billboards';
+import btl from '@/routes/btl';
 import forms from '@/routes/forms';
 import r2 from '@/routes/r2';
 import {
@@ -8,6 +9,7 @@ import {
     Boxes,
     Building2,
     CalendarDays,
+    ClipboardList,
     FilePlus2,
     FileText,
     FolderKanban,
@@ -141,7 +143,14 @@ const promosiNavItems: PermittedNavItem[] = [
     {
         title: 'BTL',
         icon: Ticket,
-        items: [],
+        items: [
+            {
+                title: 'Input BTL',
+                href: btl.index(),
+                icon: ClipboardList,
+                permission: 'promosi.btl.input',
+            },
+        ],
     },
 ];
 
@@ -231,9 +240,19 @@ export function AppSidebar() {
                     permission.startsWith(`${p}.`) ||
                     (p === 'master_data.access' && permission.startsWith('master_data.')) ||
                     (permission === 'master_data.access' && p.startsWith('master_data.')) ||
-                    // Form builder & Promosi BTL bridge
-                    ((permission.startsWith('form_builder.') || permission.startsWith('promosi.btl.')) &&
-                        (p.startsWith('promosi.btl.') || p.startsWith('form_builder.') || p === 'promosi.btl' || p === 'form_builder')) ||
+                    // Form builder & Promosi BTL bridge (exclude promosi.btl.input)
+                    ((permission.startsWith('form_builder.') ||
+                        permission === 'form_builder' ||
+                        permission === 'promosi.btl' ||
+                        permission === 'promosi.btl.read' ||
+                        permission === 'promosi.btl.write' ||
+                        permission === 'promosi.btl.delete') &&
+                        (p.startsWith('form_builder.') ||
+                            p === 'form_builder' ||
+                            p === 'promosi.btl' ||
+                            p === 'promosi.btl.read' ||
+                            p === 'promosi.btl.write' ||
+                            p === 'promosi.btl.delete')) ||
                     // PCD approval bridge
                     ((permission === 'pcd.channel.approval_spv' || permission === 'pcd.channel_approval_spv') &&
                         (p === 'pcd.channel.approval_spv' || p === 'pcd.channel_approval_spv')) ||
