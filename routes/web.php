@@ -3,6 +3,7 @@
 use App\Http\Controllers\BillboardController;
 use App\Http\Controllers\BrandController;
 use App\Http\Controllers\BtlActivityController;
+use App\Http\Controllers\BtlDashboardController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DealerController;
@@ -90,6 +91,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('billboards', BillboardController::class)->except(['create', 'show', 'edit']);
 
     // Promosi - BTL
+    Route::get('btl/dashboard', [BtlDashboardController::class, 'index'])->name('btl.dashboard');
     Route::post('btl/extract-exif', [BtlActivityController::class, 'extractExif'])->name('btl.extract-exif');
     Route::resource('btl', BtlActivityController::class)->except(['create', 'show', 'edit'])->parameters(['btl' => 'btl']);
 

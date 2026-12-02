@@ -145,6 +145,12 @@ const promosiNavItems: PermittedNavItem[] = [
         icon: Ticket,
         items: [
             {
+                title: 'Dashboard BTL',
+                href: btl.dashboard(),
+                icon: LayoutGrid,
+                permission: 'promosi.btl.input',
+            },
+            {
                 title: 'Input BTL',
                 href: btl.index(),
                 icon: ClipboardList,

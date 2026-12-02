@@ -415,3 +415,112 @@ test('btl index filters activities by kabupaten', function () {
         ->where('activities.data.0.nama_kegiatan', 'Event Mataram')
     );
 });
+
+test('guests are redirected to login when visiting btl dashboard', function () {
+    $response = $this->get(route('btl.dashboard'));
+
+    $response->assertRedirect(route('login'));
+});
+
+test('unauthorized users cannot access btl dashboard', function () {
+    Role::create([
+        'name' => 'no_btl_dashboard_role',
+        'label' => 'No BTL Dashboard Role',
+        'permissions' => ['pcd.dashboard.read'],
+        'is_system' => false,
+    ]);
+
+    $user = User::factory()->create([
+        'roles' => ['no_btl_dashboard_role'],
+        'role' => 'no_btl_dashboard_role',
+    ]);
+
+    $response = $this->actingAs($user)->get(route('btl.dashboard'));
+
+    $response->assertForbidden();
+});
+
+test('superadmin can view btl dashboard with map activities, recent activities, and stats', function () {
+    $superadmin = User::factory()->create([
+        'roles' => ['superadmin'],
+        'role' => 'superadmin',
+    ]);
+
+    $withCoords = BtlActivity::factory()->create([
+        'nama_kegiatan' => 'Event Dengan Koordinat',
+        'latitude' => -8.583333,
+        'longitude' => 116.116667,
+        'db_leads' => 20,
+        'hot_prospek' => 8,
+        'deal' => 3,
+    ]);
+
+    BtlActivity::factory()->create([
+        'nama_kegiatan' => 'Event Tanpa Koordinat',
+        'latitude' => null,
+        'longitude' => null,
+        'db_leads' => 10,
+        'hot_prospek' => 2,
+        'deal' => 1,
+    ]);
+
+    $response = $this->actingAs($superadmin)->get(route('btl.dashboard'));
+
+    $response->assertOk();
+    $response->assertInertia(fn ($page) => $page
+        ->component('btl/dashboard')
+        ->has('mapActivities', 1)
+        ->where('mapActivities.0.id', $withCoords->id)
+        ->has('recentActivities', 2)
+        ->where('stats.total_kegiatan', 2)
+        ->where('stats.total_titik_peta', 1)
+        ->where('stats.total_leads', 30)
+        ->where('stats.total_hot_prospek', 10)
+        ->where('stats.total_deal', 4)
+        ->where('isDealer', false)
+    );
+});
+
+test('dealer only sees their own btl activities on btl dashboard', function () {
+    $dealerA = Dealer::factory()->create();
+    $dealerB = Dealer::factory()->create();
+
+    $dealerUser = User::factory()->create([
+        'roles' => ['dealer'],
+        'role' => 'dealer',
+        'dealer_id' => $dealerA->id,
+    ]);
+
+    BtlActivity::factory()->create([
+        'dealer_id' => $dealerA->id,
+        'nama_kegiatan' => 'BTL Dealer A',
+        'latitude' => -8.583333,
+        'longitude' => 116.116667,
+        'db_leads' => 15,
+        'hot_prospek' => 5,
+        'deal' => 2,
+    ]);
+
+    BtlActivity::factory()->create([
+        'dealer_id' => $dealerB->id,
+        'nama_kegiatan' => 'BTL Dealer B',
+        'latitude' => -8.600000,
+        'longitude' => 116.150000,
+        'db_leads' => 40,
+        'hot_prospek' => 20,
+        'deal' => 10,
+    ]);
+
+    $response = $this->actingAs($dealerUser)->get(route('btl.dashboard'));
+
+    $response->assertOk();
+    $response->assertInertia(fn ($page) => $page
+        ->component('btl/dashboard')
+        ->has('mapActivities', 1)
+        ->where('mapActivities.0.nama_kegiatan', 'BTL Dealer A')
+        ->has('recentActivities', 1)
+        ->where('stats.total_kegiatan', 1)
+        ->where('stats.total_leads', 15)
+        ->where('isDealer', true)
+    );
+});
