@@ -112,6 +112,21 @@ class MarketingDashboardController extends Controller
             ->distinct()
             ->count('kec_desc');
 
+        // Brand pinpoint icon lookup keyed by normalized brand name
+        $brandIconMap = Brand::query()
+            ->whereNotNull('icon_map')
+            ->get(['nama_brand', 'icon_map'])
+            ->mapWithKeys(fn (Brand $brandModel) => [strtoupper(trim($brandModel->nama_brand)) => $brandModel->icon_map_url])
+            ->all();
+
+        $resolveBrandIcon = static function (?string $brandName) use ($brandIconMap): ?string {
+            if ($brandName === null) {
+                return null;
+            }
+
+            return $brandIconMap[strtoupper(trim($brandName))] ?? null;
+        };
+
         // Brand Distribution (Market Share)
         $brandDistribution = (clone $baseQuery)
             ->select('mrk_desc as brand', DB::raw('count(*) as count'))
@@ -184,6 +199,7 @@ class MarketingDashboardController extends Controller
                     'brand' => (string) $row->mrk_desc,
                     'count' => 0,
                     'is_honda' => str_contains(strtoupper((string) $row->mrk_desc), 'HONDA'),
+                    'icon_map_url' => $resolveBrandIcon((string) $row->mrk_desc),
                     'desa_counts' => [],
                 ];
             }
@@ -222,6 +238,24 @@ class MarketingDashboardController extends Controller
                 return $item->kab_desc.'|'.$item->kec_desc;
             });
 
+        // Grouped brands per desa for map pinpoint & tooltip
+        $allDesaBrands = (clone $baseQuery)
+            ->select('kab_desc', 'kec_desc', 'kel_desc', 'mrk_desc', DB::raw('count(*) as count'))
+            ->whereNotNull('kab_desc')
+            ->where('kab_desc', '!=', '')
+            ->whereNotNull('kec_desc')
+            ->where('kec_desc', '!=', '')
+            ->whereNotNull('kel_desc')
+            ->where('kel_desc', '!=', '')
+            ->whereNotNull('mrk_desc')
+            ->where('mrk_desc', '!=', '')
+            ->groupBy('kab_desc', 'kec_desc', 'kel_desc', 'mrk_desc')
+            ->orderByDesc('count')
+            ->get()
+            ->groupBy(function ($item) {
+                return $item->kab_desc.'|'.$item->kec_desc.'|'.$item->kel_desc;
+            });
+
         // Kabupaten Distribution with Geographic Coordinates, Kecamatans, and Desas for Map Overlay
         $kabupatenDistribution = (clone $baseQuery)
             ->select('kab_desc as kabupaten', DB::raw('count(*) as total'))
@@ -230,7 +264,7 @@ class MarketingDashboardController extends Controller
             ->groupBy('kab_desc')
             ->orderByDesc('total')
             ->get()
-            ->map(function ($item) use ($baseQuery, $totalUnits, $kabupatenBrands, $allKecamatanBrands, $allNamaPasar, $allKecamatans, $allDesas) {
+            ->map(function ($item) use ($baseQuery, $totalUnits, $kabupatenBrands, $allKecamatanBrands, $allNamaPasar, $allKecamatans, $allDesas, $allDesaBrands, $resolveBrandIcon) {
                 $kabName = (string) $item->kabupaten;
                 $total = (int) $item->total;
 
@@ -249,7 +283,7 @@ class MarketingDashboardController extends Controller
 
                 $topBrands = ($kabupatenBrands->get($kabName) ?? collect())
                     ->take(5)
-                    ->map(function ($b) use ($total) {
+                    ->map(function ($b) use ($total, $resolveBrandIcon) {
                         $bCount = (int) $b->count;
 
                         return [
@@ -257,6 +291,7 @@ class MarketingDashboardController extends Controller
                             'count' => $bCount,
                             'percentage' => $total > 0 ? round(($bCount / $total) * 100, 1) : 0,
                             'is_honda' => str_contains(strtoupper((string) $b->mrk_desc), 'HONDA'),
+                            'icon_map_url' => $resolveBrandIcon((string) $b->mrk_desc),
                         ];
                     })
                     ->values()
@@ -276,7 +311,7 @@ class MarketingDashboardController extends Controller
                     ->all();
 
                 $fullKecamatanList = $kecamatansInKab
-                    ->map(function ($k, $idx) use ($kabName, $coords, $allDesas, $allKecamatanBrands, $allNamaPasar) {
+                    ->map(function ($k, $idx) use ($kabName, $coords, $allDesas, $allDesaBrands, $allKecamatanBrands, $allNamaPasar, $resolveBrandIcon) {
                         $kecName = (string) $k->kec_desc;
                         $kecTotal = (int) $k->total;
                         $kecHonda = (int) $k->honda_count;
@@ -285,12 +320,29 @@ class MarketingDashboardController extends Controller
                         $desaKey = $kabName.'|'.$kecName;
                         $desaCollection = $allDesas->get($desaKey) ?? collect();
                         $desas = $desaCollection
-                            ->map(function ($d, $dIdx) use ($kecCoords) {
+                            ->map(function ($d, $dIdx) use ($desaKey, $kecCoords, $allDesaBrands, $resolveBrandIcon) {
                                 $dTotal = (int) $d->total;
                                 $dHonda = (int) $d->honda_count;
                                 $angle = ($dIdx * 137.5) * (M_PI / 180);
                                 $ring = (int) floor($dIdx / 6);
                                 $radius = 0.008 + ($ring * 0.007);
+
+                                $desaBrandKey = $desaKey.'|'.$d->kel_desc;
+                                $desaTopBrands = ($allDesaBrands->get($desaBrandKey) ?? collect())
+                                    ->take(5)
+                                    ->map(function ($b) use ($dTotal, $resolveBrandIcon) {
+                                        $bCount = (int) $b->count;
+
+                                        return [
+                                            'brand' => (string) $b->mrk_desc,
+                                            'count' => $bCount,
+                                            'percentage' => $dTotal > 0 ? round(($bCount / $dTotal) * 100, 1) : 0,
+                                            'is_honda' => str_contains(strtoupper((string) $b->mrk_desc), 'HONDA'),
+                                            'icon_map_url' => $resolveBrandIcon((string) $b->mrk_desc),
+                                        ];
+                                    })
+                                    ->values()
+                                    ->all();
 
                                 return [
                                     'desa' => (string) $d->kel_desc,
@@ -300,6 +352,7 @@ class MarketingDashboardController extends Controller
                                     'honda_share' => $dTotal > 0 ? round(($dHonda / $dTotal) * 100, 1) : 0,
                                     'latitude' => $kecCoords['lat'] + ($radius * cos($angle)),
                                     'longitude' => $kecCoords['lng'] + ($radius * sin($angle) * 1.15),
+                                    'top_brands' => $desaTopBrands,
                                 ];
                             })
                             ->values()
@@ -307,7 +360,7 @@ class MarketingDashboardController extends Controller
 
                         $kecBrands = ($allKecamatanBrands->get($desaKey) ?? collect())
                             ->take(5)
-                            ->map(function ($b) use ($kecTotal) {
+                            ->map(function ($b) use ($kecTotal, $resolveBrandIcon) {
                                 $bCount = (int) $b->count;
 
                                 return [
@@ -315,6 +368,7 @@ class MarketingDashboardController extends Controller
                                     'count' => $bCount,
                                     'percentage' => $kecTotal > 0 ? round(($bCount / $kecTotal) * 100, 1) : 0,
                                     'is_honda' => str_contains(strtoupper((string) $b->mrk_desc), 'HONDA'),
+                                    'icon_map_url' => $resolveBrandIcon((string) $b->mrk_desc),
                                 ];
                             })
                             ->values()

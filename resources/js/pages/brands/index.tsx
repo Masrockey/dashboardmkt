@@ -3,13 +3,15 @@ import {
     BookmarkCheck,
     ChevronLeft,
     ChevronRight,
+    ImageIcon,
+    MapPin,
     Pencil,
     Plus,
     Search,
     Trash2,
     X,
 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -58,23 +60,39 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
     const [isEditOpen, setIsEditOpen] = useState(false);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [selectedBrand, setSelectedBrand] = useState<Brand | null>(null);
+    const [isUpdating, setIsUpdating] = useState(false);
+
+    // File input refs for clearing
+    const createFileInputRef = useRef<HTMLInputElement>(null);
+    const editFileInputRef = useRef<HTMLInputElement>(null);
+
+    // Previews for uploaded pinpoint image
+    const [createPreview, setCreatePreview] = useState<string | null>(null);
+    const [editPreview, setEditPreview] = useState<string | null>(null);
+    const [removeExistingIcon, setRemoveExistingIcon] = useState(false);
 
     // Create Form
     const createForm = useForm<{
         nama_brand: string;
         category_id: string | number;
+        icon_map: File | null;
     }>({
         nama_brand: '',
         category_id: '',
+        icon_map: null,
     });
 
     // Edit Form
     const editForm = useForm<{
         nama_brand: string;
         category_id: string | number;
+        icon_map: File | null;
+        remove_icon_map: boolean;
     }>({
         nama_brand: '',
         category_id: '',
+        icon_map: null,
+        remove_icon_map: false,
     });
 
     // Delete Form
@@ -109,19 +127,35 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
     const handleOpenCreate = () => {
         createForm.reset();
         createForm.clearErrors();
+        setCreatePreview(null);
+        if (createFileInputRef.current) {
+            createFileInputRef.current.value = '';
+        }
         setIsCreateOpen(true);
+    };
+
+    const handleCreateFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0] || null;
+        createForm.setData('icon_map', file);
+        if (file) {
+            setCreatePreview(URL.createObjectURL(file));
+        } else {
+            setCreatePreview(null);
+        }
     };
 
     const handleCreateSubmit = (e: FormEvent) => {
         e.preventDefault();
         createForm.transform((data) => ({
             ...data,
-            category_id: data.category_id === '' ? null : Number(data.category_id),
+            category_id: data.category_id === '' ? '' : Number(data.category_id),
         }));
         createForm.post(brandsRoute.store.url(), {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 createForm.reset();
+                setCreatePreview(null);
                 setIsCreateOpen(false);
             },
         });
@@ -132,26 +166,75 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
         editForm.setData({
             nama_brand: brand.nama_brand,
             category_id: brand.category_id ? String(brand.category_id) : '',
+            icon_map: null,
+            remove_icon_map: false,
         });
         editForm.clearErrors();
+        setEditPreview(null);
+        setRemoveExistingIcon(false);
+        if (editFileInputRef.current) {
+            editFileInputRef.current.value = '';
+        }
         setIsEditOpen(true);
+    };
+
+    const handleEditFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0] || null;
+        editForm.setData((prev) => ({
+            ...prev,
+            icon_map: file,
+            remove_icon_map: false,
+        }));
+        setRemoveExistingIcon(false);
+
+        if (file) {
+            setEditPreview(URL.createObjectURL(file));
+        } else {
+            setEditPreview(null);
+        }
+    };
+
+    const handleRemoveEditIcon = () => {
+        setRemoveExistingIcon(true);
+        setEditPreview(null);
+        editForm.setData((prev) => ({
+            ...prev,
+            icon_map: null,
+            remove_icon_map: true,
+        }));
+        if (editFileInputRef.current) {
+            editFileInputRef.current.value = '';
+        }
     };
 
     const handleEditSubmit = (e: FormEvent) => {
         e.preventDefault();
         if (!selectedBrand) return;
 
-        editForm.transform((data) => ({
-            ...data,
-            category_id: data.category_id === '' ? null : Number(data.category_id),
-        }));
-        editForm.put(brandsRoute.update.url(selectedBrand.id), {
-            preserveScroll: true,
-            onSuccess: () => {
-                setIsEditOpen(false);
-                setSelectedBrand(null);
+        router.post(
+            brandsRoute.update.url(selectedBrand.id),
+            {
+                _method: 'PUT',
+                nama_brand: editForm.data.nama_brand,
+                category_id: editForm.data.category_id === '' ? '' : Number(editForm.data.category_id),
+                icon_map: editForm.data.icon_map,
+                remove_icon_map: editForm.data.remove_icon_map ? 1 : 0,
             },
-        });
+            {
+                forceFormData: true,
+                preserveScroll: true,
+                onStart: () => setIsUpdating(true),
+                onFinish: () => setIsUpdating(false),
+                onSuccess: () => {
+                    setIsEditOpen(false);
+                    setSelectedBrand(null);
+                    setEditPreview(null);
+                },
+                onError: (errors) => {
+                    editForm.setError(errors as Record<string, string>);
+                },
+            },
+        );
     };
 
     const handleOpenDelete = (brand: Brand) => {
@@ -238,6 +321,7 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
                                 <TableHead className="w-16">#</TableHead>
                                 <TableHead>Nama Brand</TableHead>
                                 <TableHead>Kategori</TableHead>
+                                <TableHead>Image Pinpoint</TableHead>
                                 <TableHead>Tanggal Dibuat</TableHead>
                                 <TableHead className="w-28 text-right">Aksi</TableHead>
                             </TableRow>
@@ -245,7 +329,7 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
                         <TableBody>
                             {brands.data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
+                                    <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
                                         Data brand tidak ditemukan.
                                     </TableCell>
                                 </TableRow>
@@ -267,6 +351,27 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
                                                 <span className="text-xs text-muted-foreground italic">
                                                     - Tanpa Kategori -
                                                 </span>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>
+                                            {item.icon_map_url ? (
+                                                <div className="flex items-center gap-2">
+                                                    <div className="flex size-9 items-center justify-center rounded-md border bg-neutral-50 p-1 dark:bg-neutral-900">
+                                                        <img
+                                                            src={item.icon_map_url}
+                                                            alt={item.nama_brand}
+                                                            className="size-7 object-contain"
+                                                        />
+                                                    </div>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Tersedia
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <div className="flex items-center gap-1.5 text-muted-foreground">
+                                                    <MapPin className="size-4 opacity-50" />
+                                                    <span className="text-xs italic">Tanpa Pinpoint</span>
+                                                </div>
                                             )}
                                         </TableCell>
                                         <TableCell className="text-muted-foreground text-sm">
@@ -392,6 +497,58 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
                                 </Select>
                                 <InputError message={createForm.errors.category_id} />
                             </div>
+
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="create_icon_map">Image Pinpoint</Label>
+                                    <span className="text-xs text-muted-foreground">Opsional (Bisa Kosong)</span>
+                                </div>
+
+                                <div className="flex items-center gap-3">
+                                    {createPreview ? (
+                                        <div className="relative size-14 shrink-0 rounded-lg border bg-neutral-50 p-1.5 dark:bg-neutral-900">
+                                            <img
+                                                src={createPreview}
+                                                alt="Preview Pinpoint"
+                                                className="size-full object-contain"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setCreatePreview(null);
+                                                    createForm.setData('icon_map', null);
+                                                    if (createFileInputRef.current) {
+                                                        createFileInputRef.current.value = '';
+                                                    }
+                                                }}
+                                                className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-red-500 text-white shadow-xs hover:bg-red-600"
+                                            >
+                                                <X className="size-3" />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="flex size-14 shrink-0 items-center justify-center rounded-lg border border-dashed bg-neutral-50/50 text-neutral-400 dark:bg-neutral-900/50">
+                                            <ImageIcon className="size-6 opacity-40" />
+                                        </div>
+                                    )}
+
+                                    <div className="flex-1">
+                                        <input
+                                            ref={createFileInputRef}
+                                            id="create_icon_map"
+                                            type="file"
+                                            accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                                            onChange={handleCreateFileChange}
+                                            disabled={createForm.processing}
+                                            className="text-muted-foreground file:border-input file:text-foreground file:hover:bg-accent block w-full text-xs file:mr-2 file:rounded-md file:border file:bg-transparent file:px-2.5 file:py-1 file:text-xs file:font-medium"
+                                        />
+                                        <p className="mt-1 text-[11px] text-muted-foreground">
+                                            Format: PNG, SVG, JPG, WebP (maks. 2MB)
+                                        </p>
+                                    </div>
+                                </div>
+                                <InputError message={createForm.errors.icon_map} />
+                            </div>
                         </div>
 
                         <DialogFooter>
@@ -427,7 +584,7 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
                                     id="edit_nama_brand"
                                     value={editForm.data.nama_brand}
                                     onChange={(e) => editForm.setData('nama_brand', e.target.value)}
-                                    disabled={editForm.processing}
+                                    disabled={isUpdating}
                                     autoFocus
                                 />
                                 <InputError message={editForm.errors.nama_brand} />
@@ -438,7 +595,7 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
                                 <Select
                                     value={editForm.data.category_id ? String(editForm.data.category_id) : 'none'}
                                     onValueChange={(val) => editForm.setData('category_id', val === 'none' ? '' : val)}
-                                    disabled={editForm.processing}
+                                    disabled={isUpdating}
                                 >
                                     <SelectTrigger id="edit_category_id" className="w-full">
                                         <SelectValue placeholder="Pilih Kategori" />
@@ -454,16 +611,95 @@ export default function BrandsIndex({ brands, categories, filters }: BrandsIndex
                                 </Select>
                                 <InputError message={editForm.errors.category_id} />
                             </div>
+
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="edit_icon_map">Image Pinpoint</Label>
+                                    <span className="text-xs text-muted-foreground">Opsional (Bisa Kosong)</span>
+                                </div>
+
+                                <div className="flex items-center gap-3">
+                                    {editPreview ? (
+                                        <div className="relative size-14 shrink-0 rounded-lg border bg-neutral-50 p-1.5 dark:bg-neutral-900">
+                                            <img
+                                                src={editPreview}
+                                                alt="Preview Baru"
+                                                className="size-full object-contain"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditPreview(null);
+                                                    editForm.setData('icon_map', null);
+                                                    if (editFileInputRef.current) {
+                                                        editFileInputRef.current.value = '';
+                                                    }
+                                                }}
+                                                className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-red-500 text-white shadow-xs hover:bg-red-600"
+                                            >
+                                                <X className="size-3" />
+                                            </button>
+                                        </div>
+                                    ) : selectedBrand?.icon_map_url && !removeExistingIcon ? (
+                                        <div className="relative size-14 shrink-0 rounded-lg border bg-neutral-50 p-1.5 dark:bg-neutral-900">
+                                            <img
+                                                src={selectedBrand.icon_map_url}
+                                                alt={selectedBrand.nama_brand}
+                                                className="size-full object-contain"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleRemoveEditIcon}
+                                                title="Hapus image pinpoint saat ini"
+                                                className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-red-500 text-white shadow-xs hover:bg-red-600"
+                                            >
+                                                <X className="size-3" />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="flex size-14 shrink-0 items-center justify-center rounded-lg border border-dashed bg-neutral-50/50 text-neutral-400 dark:bg-neutral-900/50">
+                                            <ImageIcon className="size-6 opacity-40" />
+                                        </div>
+                                    )}
+
+                                    <div className="flex-1">
+                                        <input
+                                            ref={editFileInputRef}
+                                            id="edit_icon_map"
+                                            type="file"
+                                            accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                                            onChange={handleEditFileChange}
+                                            disabled={isUpdating}
+                                            className="text-muted-foreground file:border-input file:text-foreground file:hover:bg-accent block w-full text-xs file:mr-2 file:rounded-md file:border file:bg-transparent file:px-2.5 file:py-1 file:text-xs file:font-medium"
+                                        />
+                                        <div className="mt-1 flex items-center justify-between">
+                                            <p className="text-[11px] text-muted-foreground">
+                                                Unggah file untuk mengganti pinpoint
+                                            </p>
+                                            {selectedBrand?.icon_map_url && !removeExistingIcon && (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleRemoveEditIcon}
+                                                    className="text-[11px] text-red-500 hover:underline"
+                                                >
+                                                    Hapus Pinpoint
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                                <InputError message={editForm.errors.icon_map} />
+                            </div>
                         </div>
 
                         <DialogFooter>
                             <DialogClose asChild>
-                                <Button type="button" variant="outline" disabled={editForm.processing}>
+                                <Button type="button" variant="outline" disabled={isUpdating}>
                                     Batal
                                 </Button>
                             </DialogClose>
-                            <Button type="submit" disabled={editForm.processing}>
-                                {editForm.processing && <Spinner className="mr-2 size-4" />}
+                            <Button type="submit" disabled={isUpdating}>
+                                {isUpdating && <Spinner className="mr-2 size-4" />}
                                 Simpan Perubahan
                             </Button>
                         </DialogFooter>

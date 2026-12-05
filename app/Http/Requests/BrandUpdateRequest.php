@@ -24,6 +24,8 @@ class BrandUpdateRequest extends FormRequest
                 Rule::unique('brands', 'nama_brand')->ignore($brandId),
             ],
             'category_id' => ['nullable', 'exists:categories,id'],
+            'icon_map' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,svg,webp', 'max:2048'],
+            'remove_icon_map' => ['nullable', 'boolean'],
         ];
     }
 
@@ -32,6 +34,7 @@ class BrandUpdateRequest extends FormRequest
         return [
             'nama_brand' => 'Nama Brand',
             'category_id' => 'Kategori',
+            'icon_map' => 'Image Pinpoint',
         ];
     }
 }

@@ -4,6 +4,8 @@ export interface Brand {
     id: number;
     nama_brand: string;
     category_id: number | null;
+    icon_map: string | null;
+    icon_map_url: string | null;
     category?: Category | null;
     created_at: string;
     updated_at: string;

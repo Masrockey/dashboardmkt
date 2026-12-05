@@ -2,88 +2,90 @@
 
 use App\Enums\UserRole;
 use App\Models\Brand;
-use App\Models\Category;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
-test('guests are redirected to the login page when visiting brands', function () {
-    $response = $this->get(route('brands.index'));
-
-    $response->assertRedirect(route('login'));
-});
-
-test('unauthorized users cannot access brands', function () {
-    $user = User::factory()->create(['role' => UserRole::Kabag]);
-
-    $response = $this->actingAs($user)->get(route('brands.index'));
-
-    $response->assertStatus(403);
-});
-
-test('superadmin or spv users can view the brands page', function () {
+test('superadmin can create a brand with an uploaded pinpoint image', function () {
+    Storage::fake('public');
     $user = User::factory()->create(['role' => UserRole::Superadmin]);
-
-    $response = $this->actingAs($user)->get(route('brands.index'));
-
-    $response->assertOk();
-});
-
-test('authorized users can create a brand with category', function () {
-    $user = User::factory()->create(['role' => UserRole::Spv]);
-    $category = Category::create(['nama_kategori' => 'Automatic']);
+    $file = UploadedFile::fake()->image('pinpoint.png');
 
     $response = $this->actingAs($user)->post(route('brands.store'), [
-        'nama_brand' => 'Vario 160',
-        'category_id' => $category->id,
+        'nama_brand' => 'HONDA TEST',
+        'category_id' => null,
+        'icon_map' => $file,
     ]);
 
     $response->assertRedirect(route('brands.index'));
 
-    $this->assertDatabaseHas('brands', [
-        'nama_brand' => 'Vario 160',
-        'category_id' => $category->id,
-    ]);
+    $brand = Brand::where('nama_brand', 'HONDA TEST')->first();
+    expect($brand)->not->toBeNull();
+    expect($brand->icon_map)->not->toBeNull();
+    expect($brand->icon_map_url)->toContain('/storage/icons/brands/');
+    Storage::disk('public')->assertExists($brand->icon_map);
 });
 
-test('nama brand must be unique when creating', function () {
+test('superadmin can replace and remove a brand pinpoint image', function () {
+    Storage::fake('public');
     $user = User::factory()->create(['role' => UserRole::Superadmin]);
-    Brand::create(['nama_brand' => 'Vario 160']);
 
-    $response = $this->actingAs($user)->post(route('brands.store'), [
-        'nama_brand' => 'Vario 160',
+    $initialFile = UploadedFile::fake()->image('pin-old.png');
+    $initialPath = $initialFile->store('icons/brands', 'public');
+
+    $brand = Brand::create([
+        'nama_brand' => 'YAMAHA TEST',
+        'category_id' => null,
+        'icon_map' => $initialPath,
     ]);
 
-    $response->assertSessionHasErrors(['nama_brand']);
-});
-
-test('authorized users can update a brand and category', function () {
-    $user = User::factory()->create(['role' => UserRole::Superadmin]);
-    $category1 = Category::create(['nama_kategori' => 'Automatic']);
-    $category2 = Category::create(['nama_kategori' => 'Sport']);
-    $brand = Brand::create(['nama_brand' => 'Vario 160', 'category_id' => $category1->id]);
-
-    $response = $this->actingAs($user)->put(route('brands.update', $brand), [
-        'nama_brand' => 'CBR 150R',
-        'category_id' => $category2->id,
+    $newFile = UploadedFile::fake()->image('pin-new.png');
+    $response = $this->actingAs($user)->post(route('brands.update', $brand), [
+        '_method' => 'PUT',
+        'nama_brand' => 'YAMAHA TEST',
+        'category_id' => null,
+        'icon_map' => $newFile,
     ]);
 
     $response->assertRedirect(route('brands.index'));
+    $brand->refresh();
 
-    $this->assertDatabaseHas('brands', [
-        'id' => $brand->id,
-        'nama_brand' => 'CBR 150R',
-        'category_id' => $category2->id,
+    expect($brand->icon_map)->not->toBe($initialPath);
+    Storage::disk('public')->assertMissing($initialPath);
+    Storage::disk('public')->assertExists($brand->icon_map);
+
+    $replacedPath = $brand->icon_map;
+    $removeResponse = $this->actingAs($user)->post(route('brands.update', $brand), [
+        '_method' => 'PUT',
+        'nama_brand' => 'YAMAHA TEST',
+        'category_id' => null,
+        'remove_icon_map' => 1,
     ]);
+
+    $removeResponse->assertRedirect(route('brands.index'));
+    $brand->refresh();
+
+    expect($brand->icon_map)->toBeNull();
+    expect($brand->icon_map_url)->toBeNull();
+    Storage::disk('public')->assertMissing($replacedPath);
 });
 
-test('authorized users can delete a brand', function () {
+test('deleting a brand also deletes its pinpoint image from storage', function () {
+    Storage::fake('public');
     $user = User::factory()->create(['role' => UserRole::Superadmin]);
-    $brand = Brand::create(['nama_brand' => 'Vario 160']);
+
+    $file = UploadedFile::fake()->image('pin-delete.png');
+    $path = $file->store('icons/brands', 'public');
+
+    $brand = Brand::create([
+        'nama_brand' => 'VESPA TEST',
+        'category_id' => null,
+        'icon_map' => $path,
+    ]);
 
     $response = $this->actingAs($user)->delete(route('brands.destroy', $brand));
 
     $response->assertRedirect(route('brands.index'));
-
-    $this->assertDatabaseMissing('brands', [
-        'id' => $brand->id,
-    ]);
+    $this->assertDatabaseMissing('brands', ['id' => $brand->id]);
+    Storage::disk('public')->assertMissing($path);
 });

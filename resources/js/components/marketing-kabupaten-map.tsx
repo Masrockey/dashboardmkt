@@ -47,6 +47,7 @@ export interface TopBrandItem {
     count: number;
     percentage: number;
     is_honda: boolean;
+    icon_map_url?: string | null;
 }
 
 export interface TopKecamatanStat {
@@ -59,6 +60,7 @@ export interface NamaPasarItem {
     brand: string;
     count: number;
     is_honda: boolean;
+    icon_map_url?: string | null;
     percentage?: number;
     desa_counts?: Record<string, number>;
 }
@@ -71,6 +73,7 @@ export interface DesaMapItem {
     honda_share: number;
     latitude?: number;
     longitude?: number;
+    top_brands?: TopBrandItem[];
 }
 
 export interface KecamatanMapItem {
@@ -675,6 +678,28 @@ export default function MarketingKabupatenMap({
                     `;
                 }
 
+                const dominantBrand = k.top_brands?.[0];
+                const dominantIconUrl = dominantBrand?.icon_map_url || null;
+                const kecPinpointHtml = dominantIconUrl
+                    ? `
+                        <div style="
+                            width: 30px;
+                            height: 30px;
+                            border-radius: 9999px;
+                            background: #ffffff;
+                            border: 2px solid ${zoneColor};
+                            box-shadow: 0 3px 6px rgba(0,0,0,0.28);
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            padding: 3px;
+                            margin-bottom: 3px;
+                        ">
+                            <img src="${dominantIconUrl}" alt="${dominantBrand?.brand || 'Pinpoint'}" style="width: 100%; height: 100%; object-fit: contain;" />
+                        </div>
+                    `
+                    : '';
+
                 const kecMarkerHtml = `
                     <div class="kecamatan-marker-container" style="
                         display: flex;
@@ -685,6 +710,7 @@ export default function MarketingKabupatenMap({
                         transition: transform 0.2s ease, filter 0.2s ease;
                         filter: drop-shadow(0 2px 5px rgba(0,0,0,0.3));
                     ">
+                        ${kecPinpointHtml}
                         ${kecPillHtml}
                         <div style="
                             background: rgba(15, 23, 42, 0.9);
@@ -706,8 +732,8 @@ export default function MarketingKabupatenMap({
                 const kecIcon = L.divIcon({
                     className: 'kecamatan-div-icon',
                     html: kecMarkerHtml,
-                    iconSize: [130, 40],
-                    iconAnchor: [65, 20],
+                    iconSize: dominantIconUrl ? [130, 72] : [130, 40],
+                    iconAnchor: dominantIconUrl ? [65, 36] : [65, 20],
                 });
 
                 const kecMarker = L.marker(latLng, { icon: kecIcon, zIndexOffset: 300 });
@@ -722,9 +748,10 @@ export default function MarketingKabupatenMap({
                 // Brand breakdown html for kecamatan tooltip
                 const kecBrandsHtml = (k.top_brands || [])
                     .map((b) => `
-                        <div style="display: flex; justify-content: space-between; font-size: 10.5px; margin-top: 2px;">
-                            <span style="font-weight: ${b.is_honda ? '700' : '500'}; color: ${b.is_honda ? '#dc2626' : '#2563eb'};">
-                                ${b.brand}:
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; margin-top: 2px;">
+                            <span style="display: inline-flex; align-items: center; gap: 4px; font-weight: ${b.is_honda ? '700' : '500'}; color: ${b.is_honda ? '#dc2626' : '#2563eb'};">
+                                ${b.icon_map_url ? `<img src="${b.icon_map_url}" alt="${b.brand}" style="width: 14px; height: 14px; object-fit: contain; flex-shrink: 0;" />` : ''}
+                                <span>${b.brand}:</span>
                             </span>
                             <span>${b.count.toLocaleString('id-ID')} unit</span>
                         </div>
@@ -885,41 +912,72 @@ export default function MarketingKabupatenMap({
                     `;
                 }
 
+                const dominantDesaBrand = d.top_brands?.[0];
+                const dominantDesaIconUrl = dominantDesaBrand?.icon_map_url || null;
+                const desaPinBorderColor = dominantDesaBrand?.is_honda ? '#dc2626' : '#2563eb';
+                const desaPinpointHtml = dominantDesaIconUrl
+                    ? `
+                        <div style="
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 9999px;
+                            background: #ffffff;
+                            border: 2px solid ${isDesaSelected ? '#dc2626' : desaPinBorderColor};
+                            box-shadow: 0 2px 5px rgba(0,0,0,0.28);
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            padding: 2.5px;
+                            margin-bottom: 2px;
+                        ">
+                            <img src="${dominantDesaIconUrl}" alt="${dominantDesaBrand?.brand || 'Pinpoint'}" style="width: 100%; height: 100%; object-fit: contain;" />
+                        </div>
+                    `
+                    : '';
+
                 const desaHtml = `
                     <div style="
-                        display: inline-flex;
+                        display: flex;
+                        flex-direction: column;
                         align-items: center;
-                        background: #ffffff;
-                        border: 2px solid ${isDesaSelected ? '#dc2626' : '#ffffff'};
-                        border-radius: 9999px;
-                        box-shadow: ${isDesaSelected ? '0 0 0 3px rgba(220, 38, 38, 0.45), 0 3px 6px rgba(0,0,0,0.3)' : '0 2px 5px rgba(0,0,0,0.22)'};
-                        white-space: nowrap;
-                        overflow: hidden;
                         transform: translate(-50%, -50%) ${isDesaSelected ? 'scale(1.08)' : 'scale(1)'};
                         cursor: pointer;
-                        transition: transform 0.15s ease, box-shadow 0.15s ease;
-                        font-family: inherit;
-                        font-size: 9.5px;
-                        font-weight: 700;
-                        line-height: 1.2;
+                        transition: transform 0.15s ease, filter 0.15s ease;
+                        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.22));
                     ">
-                        <span style="
-                            background: ${isDesaSelected ? '#b91c1c' : 'rgba(15, 23, 42, 0.92)'};
-                            color: #ffffff;
-                            padding: 2px 6.5px;
-                            letter-spacing: 0.02em;
+                        ${desaPinpointHtml}
+                        <div style="
+                            display: inline-flex;
+                            align-items: center;
+                            background: #ffffff;
+                            border: 2px solid ${isDesaSelected ? '#dc2626' : '#ffffff'};
+                            border-radius: 9999px;
+                            box-shadow: ${isDesaSelected ? '0 0 0 3px rgba(220, 38, 38, 0.45), 0 3px 6px rgba(0,0,0,0.3)' : '0 2px 5px rgba(0,0,0,0.22)'};
+                            white-space: nowrap;
+                            overflow: hidden;
+                            font-family: inherit;
+                            font-size: 9.5px;
+                            font-weight: 700;
+                            line-height: 1.2;
                         ">
-                            ${d.desa}
-                        </span>
-                        ${desaPillHtml}
+                            <span style="
+                                background: ${isDesaSelected ? '#b91c1c' : 'rgba(15, 23, 42, 0.92)'};
+                                color: #ffffff;
+                                padding: 2px 6.5px;
+                                letter-spacing: 0.02em;
+                            ">
+                                ${d.desa}
+                            </span>
+                            ${desaPillHtml}
+                        </div>
                     </div>
                 `;
 
                 const desaIcon = L.divIcon({
                     className: 'desa-div-icon',
                     html: desaHtml,
-                    iconSize: [130, 26],
-                    iconAnchor: [65, 13],
+                    iconSize: dominantDesaIconUrl ? [130, 56] : [130, 26],
+                    iconAnchor: dominantDesaIconUrl ? [65, 28] : [65, 13],
                 });
 
                 const desaMarker = L.marker(dLatLng, {
@@ -933,6 +991,18 @@ export default function MarketingKabupatenMap({
                 desaMarker.on('mouseout', () => {
                     desaMarker.setZIndexOffset(isDesaSelected ? 1000 : 500);
                 });
+
+                const desaBrandsHtml = (d.top_brands || [])
+                    .map((b) => `
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; margin-top: 2px;">
+                            <span style="display: inline-flex; align-items: center; gap: 4px; font-weight: ${b.is_honda ? '700' : '500'}; color: ${b.is_honda ? '#dc2626' : '#2563eb'};">
+                                ${b.icon_map_url ? `<img src="${b.icon_map_url}" alt="${b.brand}" style="width: 14px; height: 14px; object-fit: contain; flex-shrink: 0;" />` : ''}
+                                <span>${b.brand}:</span>
+                            </span>
+                            <span>${b.count.toLocaleString('id-ID')} unit</span>
+                        </div>
+                    `)
+                    .join('');
 
                 const desaTooltip = `
                     <div style="font-family: inherit; padding: 3px 2px; min-width: 160px;">
@@ -956,6 +1026,16 @@ export default function MarketingKabupatenMap({
                                 <strong>${d.competitor_count} unit</strong>
                             </div>
                         </div>
+                        ${
+                            desaBrandsHtml
+                                ? `
+                            <div style="margin-top: 5px; padding-top: 4px; border-top: 1px dashed #e2e8f0;">
+                                <div style="font-size: 10px; font-weight: 600; color: #475569; margin-bottom: 2px;">Rincian Merk:</div>
+                                ${desaBrandsHtml}
+                            </div>
+                        `
+                                : ''
+                        }
                         <div style="margin-top: 5px; font-size: 9.5px; color: #dc2626; text-align: center; font-weight: 600;">
                             Klik desa untuk menyaring daftar model motor
                         </div>
@@ -1085,14 +1165,21 @@ export default function MarketingKabupatenMap({
         if (selectedKecamatan) {
             if (selectedDesa && selectedKecamatan.nama_pasars) {
                 // Compute brand counts in this specific desa
-                const brandMap = new Map<string, { count: number; is_honda: boolean }>();
+                const brandMap = new Map<string, { count: number; is_honda: boolean; icon_map_url?: string | null }>();
                 let desaTotal = 0;
                 selectedKecamatan.nama_pasars.forEach((np) => {
                     const c = np.desa_counts?.[selectedDesa] || 0;
                     if (c > 0) {
                         desaTotal += c;
-                        const existing = brandMap.get(np.brand) || { count: 0, is_honda: np.is_honda };
+                        const existing = brandMap.get(np.brand) || {
+                            count: 0,
+                            is_honda: np.is_honda,
+                            icon_map_url: np.icon_map_url,
+                        };
                         existing.count += c;
+                        if (!existing.icon_map_url && np.icon_map_url) {
+                            existing.icon_map_url = np.icon_map_url;
+                        }
                         brandMap.set(np.brand, existing);
                     }
                 });
@@ -1103,6 +1190,7 @@ export default function MarketingKabupatenMap({
                         count: data.count,
                         percentage: desaTotal > 0 ? Math.round((data.count / desaTotal) * 1000) / 10 : 0,
                         is_honda: data.is_honda,
+                        icon_map_url: data.icon_map_url,
                     }))
                     .sort((a, b) => b.count - a.count);
             }
@@ -1114,6 +1202,24 @@ export default function MarketingKabupatenMap({
 
         return selectedKabupaten.top_brands || [];
     }, [selectedKabupaten, selectedKecamatan, selectedDesa]);
+
+    // Lookup brand pinpoint icon url in active kecamatan
+    const kecamatanBrandIconMap = useMemo(() => {
+        const map = new Map<string, string>();
+        if (!selectedKecamatan) return map;
+
+        (selectedKecamatan.top_brands || []).forEach((b) => {
+            if (b.icon_map_url) {
+                map.set(b.brand.toUpperCase(), b.icon_map_url);
+            }
+        });
+        (selectedKecamatan.nama_pasars || []).forEach((np) => {
+            if (np.icon_map_url) {
+                map.set(np.brand.toUpperCase(), np.icon_map_url);
+            }
+        });
+        return map;
+    }, [selectedKecamatan]);
 
     // Unique Brands Available for Nama Pasar Tabs
     const availableBrands = useMemo(() => {
@@ -1300,8 +1406,17 @@ export default function MarketingKabupatenMap({
                         ) : (
                             <>
                                 <ChevronRight className="size-3.5 text-neutral-400" />
-                                <div className="font-bold text-red-600 dark:text-red-400 max-w-[140px] truncate">
-                                    Kec. {selectedKecamatan.kecamatan.replace(/^(KEC\.?|KECAMATAN)\s+/i, '')}
+                                <div className="flex items-center gap-1.5 font-bold text-red-600 dark:text-red-400 max-w-[165px]">
+                                    {selectedKecamatan.top_brands?.[0]?.icon_map_url && (
+                                        <img
+                                            src={selectedKecamatan.top_brands[0].icon_map_url}
+                                            alt={selectedKecamatan.top_brands[0].brand}
+                                            className="size-4 shrink-0 object-contain"
+                                        />
+                                    )}
+                                    <span className="truncate">
+                                        Kec. {selectedKecamatan.kecamatan.replace(/^(KEC\.?|KECAMATAN)\s+/i, '')}
+                                    </span>
                                 </div>
                                 <Badge
                                     variant="outline"
@@ -1357,6 +1472,15 @@ export default function MarketingKabupatenMap({
                         <div className="flex items-start justify-between gap-3 border-b border-neutral-100 pb-2.5 dark:border-neutral-800">
                             <div>
                                 <div className="flex items-center gap-2">
+                                    {selectedKecamatan?.top_brands?.[0]?.icon_map_url && (
+                                        <div className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-white p-1 shadow-2xs dark:bg-neutral-900">
+                                            <img
+                                                src={selectedKecamatan.top_brands[0].icon_map_url}
+                                                alt={selectedKecamatan.top_brands[0].brand}
+                                                className="size-full object-contain"
+                                            />
+                                        </div>
+                                    )}
                                     <h4 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                                         {selectedKecamatan
                                             ? selectedKecamatan.kecamatan
@@ -1431,15 +1555,23 @@ export default function MarketingKabupatenMap({
                                         <div key={b.brand} className="text-[11px]">
                                             <div className="flex items-center justify-between mb-0.5">
                                                 <span className="flex items-center gap-1.5">
-                                                    <span
-                                                        className={`size-2 rounded-full shrink-0 ${
-                                                            b.is_honda
-                                                                ? 'bg-red-600'
-                                                                : b.brand.toUpperCase() === 'YAMAHA'
-                                                                  ? 'bg-blue-600'
-                                                                  : 'bg-emerald-600'
-                                                        }`}
-                                                    />
+                                                    {selectedKecamatan && b.icon_map_url ? (
+                                                        <img
+                                                            src={b.icon_map_url}
+                                                            alt={b.brand}
+                                                            className="size-4 shrink-0 object-contain"
+                                                        />
+                                                    ) : (
+                                                        <span
+                                                            className={`size-2 rounded-full shrink-0 ${
+                                                                b.is_honda
+                                                                    ? 'bg-red-600'
+                                                                    : b.brand.toUpperCase() === 'YAMAHA'
+                                                                      ? 'bg-blue-600'
+                                                                      : 'bg-emerald-600'
+                                                            }`}
+                                                        />
+                                                    )}
                                                     <span
                                                         className={
                                                             b.is_honda
@@ -1541,8 +1673,17 @@ export default function MarketingKabupatenMap({
                                                     onClick={() => handleSelectKecamatanClick(k)}
                                                     className="w-full flex items-center justify-between p-1.5 rounded-md text-[11px] transition-all text-left bg-neutral-50/80 hover:bg-neutral-100 text-neutral-800 dark:bg-neutral-900/40 dark:text-neutral-200 dark:hover:bg-neutral-800"
                                                 >
-                                                    <div className="truncate pr-1">
-                                                        {k.kecamatan.replace(/^(KEC\.?|KECAMATAN)\s+/i, '')}
+                                                    <div className="flex items-center gap-1.5 min-w-0 pr-1">
+                                                        {k.top_brands?.[0]?.icon_map_url && (
+                                                            <img
+                                                                src={k.top_brands[0].icon_map_url}
+                                                                alt={k.top_brands[0].brand}
+                                                                className="size-4 shrink-0 object-contain"
+                                                            />
+                                                        )}
+                                                        <span className="truncate">
+                                                            {k.kecamatan.replace(/^(KEC\.?|KECAMATAN)\s+/i, '')}
+                                                        </span>
                                                     </div>
                                                     <div className="flex items-center gap-1.5 shrink-0">
                                                         <span className="text-[10px] text-neutral-500">
@@ -1710,13 +1851,14 @@ export default function MarketingKabupatenMap({
                                                 const isBActive = brandFilter.toUpperCase() === b.toUpperCase();
                                                 const isHonda = b.toUpperCase().includes('HONDA');
                                                 const isYamaha = b.toUpperCase().includes('YAMAHA');
+                                                const tabIconUrl = kecamatanBrandIconMap.get(b.toUpperCase());
 
                                                 return (
                                                     <button
                                                         key={b}
                                                         type="button"
                                                         onClick={() => setBrandFilter(isBActive ? 'ALL' : b)}
-                                                        className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors ${
+                                                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors ${
                                                             isBActive
                                                                 ? isHonda
                                                                     ? 'bg-red-600 text-white'
@@ -1726,7 +1868,14 @@ export default function MarketingKabupatenMap({
                                                                 : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400'
                                                         }`}
                                                     >
-                                                        {b}
+                                                        {tabIconUrl && (
+                                                            <img
+                                                                src={tabIconUrl}
+                                                                alt={b}
+                                                                className="size-3 shrink-0 rounded-xs bg-white/90 object-contain p-0.5"
+                                                            />
+                                                        )}
+                                                        <span>{b}</span>
                                                     </button>
                                                 );
                                             })}
@@ -1769,6 +1918,13 @@ export default function MarketingKabupatenMap({
                                                     >
                                                         <div className="flex items-center justify-between gap-2 mb-1">
                                                             <div className="flex items-center gap-1.5 min-w-0">
+                                                                {item.icon_map_url && (
+                                                                    <img
+                                                                        src={item.icon_map_url}
+                                                                        alt={item.brand}
+                                                                        className="size-4 shrink-0 object-contain"
+                                                                    />
+                                                                )}
                                                                 <Badge
                                                                     variant="outline"
                                                                     className={`text-[9px] font-bold px-1 py-0 h-3.5 shrink-0 ${

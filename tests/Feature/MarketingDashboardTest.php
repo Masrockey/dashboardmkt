@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\Brand;
 use App\Models\R2;
 use App\Models\Series;
 use App\Models\Type;
@@ -266,5 +267,37 @@ test('marketing dashboard provides geographic coordinates and detailed statistic
                 ->has('top_kecamatans')
                 ->has('kecamatans')
             )
+        );
+});
+
+test('marketing dashboard includes brand pinpoint icon url at kecamatan level', function () {
+    $user = User::factory()->create(['role' => UserRole::Superadmin]);
+
+    Brand::create([
+        'nama_brand' => 'HONDA',
+        'icon_map' => 'icons/brands/honda-pin.png',
+    ]);
+
+    R2::create([
+        'knd_nopol' => 'DR 9999 ZZ',
+        'mrk_desc' => 'HONDA',
+        'nama_pasar' => 'PCX160 CBS',
+        'kab_desc' => 'KAB. LOMBOK TENGAH',
+        'kec_desc' => 'PRAYA BARAT',
+        'kel_desc' => 'TANAK RARANG',
+        'knd_thn_buat' => '2025',
+        'ctk_notice_tanggal' => '2026-03-01',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('marketing.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('kabupatenDistribution.0.kecamatans.0.top_brands.0.brand', 'HONDA')
+            ->where('kabupatenDistribution.0.kecamatans.0.top_brands.0.icon_map_url', fn ($url) => is_string($url) && str_contains($url, '/storage/icons/brands/honda-pin.png'))
+            ->where('kabupatenDistribution.0.kecamatans.0.nama_pasars.0.brand', 'HONDA')
+            ->where('kabupatenDistribution.0.kecamatans.0.nama_pasars.0.icon_map_url', fn ($url) => is_string($url) && str_contains($url, '/storage/icons/brands/honda-pin.png'))
+            ->where('kabupatenDistribution.0.kecamatans.0.desas.0.top_brands.0.brand', 'HONDA')
+            ->where('kabupatenDistribution.0.kecamatans.0.desas.0.top_brands.0.icon_map_url', fn ($url) => is_string($url) && str_contains($url, '/storage/icons/brands/honda-pin.png'))
         );
 });
